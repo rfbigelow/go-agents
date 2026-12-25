@@ -160,6 +160,14 @@ otherwise gated by an Anthropic beta header (e.g.,
 `interleaved-thinking-2025-05-14`) configured on the Anthropic client by the
 consuming application.
 
+### Preserved Thinking
+
+A property of Claude models from Claude Fable 5.1 onward: each thinking block's
+signature also records the system prompt, tools and messages that preceded it.
+The API checks that record when the block is sent back, and can reject the
+request if the preceding content has changed. Conversation Compaction is such a
+change (S2.18).
+
 ### Thinking Signature
 
 An opaque, encrypted representation of the model's full thinking content,

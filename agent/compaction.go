@@ -36,9 +36,10 @@ type CompactionResult struct {
 // (S3.6). A strategy examines the supplied history and proposes a
 // shorter replacement for a prefix of it, cut at a boundary that
 // preserves the protocol invariants (S2.6, S2.15): never separating a
-// tool_use from its tool_result and never dropping the thinking blocks
-// of a retained tool-use turn (S2.9). The library validates the
-// composed result before committing and rejects invariant violations.
+// tool_use from its tool_result. The library validates the composed
+// result before using it and rejects invariant violations. It also
+// removes thinking blocks the compaction made stale (S2.18), so
+// strategies need not handle them.
 type CompactionStrategy interface {
 	// Compact proposes a compaction of req.History. Returning a zero
 	// Cut means no compaction is warranted.
@@ -141,7 +142,9 @@ func (a *Agent) Compact(ctx context.Context) error {
 // validates the composed result, delivers the replaced prefix to the
 // archival callback, and commits the replacement. Messages at or past
 // limit (the in-flight run's appends, when called mid-run) are never
-// touched, which keeps the run's rollback anchor meaningful. Returns
+// replaced, which keeps the run's rollback anchor meaningful, though
+// they lose their thinking blocks like the rest of the retained history
+// (see dropStaleThinking). Returns
 // the post-compaction limit and whether a compaction was applied.
 // lastRun controls whether a summarizing strategy's usage counts
 // toward the last-run component (true mid-run) or cumulative only
@@ -178,7 +181,8 @@ func (a *Agent) compactCommitted(ctx context.Context, limit int, lastRun bool) (
 		a.compaction.Archive(prefix)
 	}
 
-	a.conversation.Replace(append(compacted, msgs[limit:]...))
+	a.conversation.Replace(a.dropStaleThinking(append(compacted, msgs[limit:]...)))
+	a.requestView = ""
 	newLimit := limit - res.Cut + len(res.Replacement)
 
 	a.log.InfoContext(ctx, "compaction applied",
@@ -218,8 +222,9 @@ func (a *Agent) runStrategy(ctx context.Context, limit int, lastRun bool) (Compa
 // transientMessages computes the transiently-compacted view of the
 // conversation for an outgoing request (S2.18): the strategy's
 // replacement spliced onto the retained suffix, validated like a
-// committed compaction but without mutating committed state and
-// without archival — nothing is discarded.
+// committed compaction but without archival, since no message is
+// discarded. Committed state changes only in losing thinking blocks when
+// the view differs from the previous request's (see setRequestView).
 func (a *Agent) transientMessages(ctx context.Context, limit int) ([]anthropic.MessageParam, bool, error) {
 	res, err := a.runStrategy(ctx, limit, true)
 	if err != nil {
@@ -229,15 +234,20 @@ func (a *Agent) transientMessages(ctx context.Context, limit int) ([]anthropic.M
 		return nil, false, nil
 	}
 
-	msgs := a.conversation.Messages()
-	view := make([]anthropic.MessageParam, 0, len(res.Replacement)+len(msgs)-res.Cut)
-	view = append(view, res.Replacement...)
-	view = append(view, msgs[res.Cut:limit]...)
-	if verr := validateHistory(view); verr != nil {
+	compose := func(msgs []anthropic.MessageParam) []anthropic.MessageParam {
+		view := make([]anthropic.MessageParam, 0, len(res.Replacement)+len(msgs)-res.Cut)
+		view = append(view, a.dropStaleThinking(res.Replacement)...)
+		return append(view, msgs[res.Cut:]...)
+	}
+	if verr := validateHistory(compose(a.conversation.Messages()[:limit])); verr != nil {
 		return nil, false, fmt.Errorf("compaction: strategy produced invalid history: %w", verr)
 	}
-	view = append(view, msgs[limit:]...)
-	return view, true, nil
+	key, err := transientViewKey(res)
+	if err != nil {
+		return nil, false, err
+	}
+	a.setRequestView(key)
+	return compose(a.conversation.Messages()), true, nil
 }
 
 // applyStrategyForRequest applies the configured strategy over the
@@ -258,6 +268,8 @@ func (a *Agent) applyStrategyForRequest(ctx context.Context, startLen *int) ([]a
 		if applied {
 			*startLen = newStart
 			a.lastCallInputTokens = 0
+		} else {
+			a.setRequestView("")
 		}
 		return a.conversation.Messages(), applied, nil
 	}
@@ -266,6 +278,7 @@ func (a *Agent) applyStrategyForRequest(ctx context.Context, startLen *int) ([]a
 		return nil, false, err
 	}
 	if !applied {
+		a.setRequestView("")
 		return a.conversation.Messages(), false, nil
 	}
 	return view, true, nil

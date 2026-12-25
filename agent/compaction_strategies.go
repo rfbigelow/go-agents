@@ -26,6 +26,8 @@ const defaultSummaryPrompt = "You are summarizing the earlier portion of a " +
 // makes no LLM call, so it may run transiently (the default); set
 // Commit to mutate committed history instead, which bounds memory
 // (E3.5) and delivers the dropped prefix to the archival callback.
+// Each switch between the full and compacted views discards the thinking
+// accumulated so far (S2.18), so prefer Commit when using thinking.
 type SlidingWindowStrategy struct {
 	// KeepTurns is the number of most-recent fresh turns retained.
 	// Zero or negative disables the strategy (it never proposes a cut).
@@ -183,10 +185,9 @@ func (s *HybridSummarizationStrategy) summarize(ctx context.Context, req Compact
 
 // turnStarts returns the indices of messages that begin a fresh turn:
 // user messages carrying no tool_result blocks. Fresh-turn boundaries
-// are always safe cut points — a tool_result-carrying user message is
-// never separated from the assistant tool_use message preceding it,
-// and retained turns keep their thinking blocks verbatim because
-// retained messages are untouched (S2.18).
+// are always safe cut points: a tool_result-carrying user message is
+// never separated from the assistant tool_use message preceding it
+// (S2.18).
 func turnStarts(msgs []anthropic.MessageParam) []int {
 	var starts []int
 	for i, m := range msgs {
