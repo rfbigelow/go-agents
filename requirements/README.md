@@ -36,9 +36,7 @@ with distributed traces (via OpenTelemetry) and structured logs (via slog).
 
 ## Project Status
 
-M1 (Basic Conversation), M2 (Tool Use), M3 (HITL Example), M4 (Extended
-Thinking), M5 (Deterministic Logic), M7 (Sub-Agent Composition), and M8
-(Prompt Caching) implemented. M6 (Example Application) remains in progress.
+See the [milestone schedule](project/p3-schedule.md) for current status.
 Requirements continue to evolve alongside implementation.
 
 ## How to Read These Requirements
