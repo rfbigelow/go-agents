@@ -135,7 +135,7 @@ See [requirements/](requirements/README.md) for the full PEGS requirements.
 
 This is a personal project and isn't open to outside contributions at this
 time. The development workflow — protected `main`, PR-based, gated by CI
-(`gofmt`, `go vet`, `go build`, `go test`) — is documented in
+(`make setup lint test build`) — is documented in
 [CONTRIBUTING.md](CONTRIBUTING.md) for reference.
 
 ## License

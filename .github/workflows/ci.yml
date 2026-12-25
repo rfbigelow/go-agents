@@ -9,23 +9,16 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  ci:
+    uses: rfbigelow/ci-workflows/.github/workflows/standard.yml@v1
+    with:
+      toolchain: go
+
+  # Guards the hand-bumped Version constant that release.yml tags from.
+  version:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-
-      - name: Check gofmt
-        run: |
-          unformatted=$(gofmt -l .)
-          if [ -n "$unformatted" ]; then
-            echo "These files are not gofmt-formatted:"
-            echo "$unformatted"
-            exit 1
-          fi
 
       - name: Check version
         env:
@@ -70,12 +63,3 @@ jobs:
             echo "Tag $version already exists; bump to an untagged version" >&2
             exit 1
           fi
-
-      - name: Vet
-        run: go vet ./...
-
-      - name: Build
-        run: go build ./...
-
-      - name: Test
-        run: go test ./...

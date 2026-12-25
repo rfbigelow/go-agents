@@ -20,8 +20,10 @@ client, authentication, and request/response serialization.
 
 **Purpose:** Building, testing, linting, and formatting.
 **Rationale:** Lean heavily on Go's built-in tools (`go test`, `go vet`,
-`go fmt`, `go build`) rather than introducing external build systems or
-task runners. Keeps the development workflow simple and dependency-light,
+`go fmt`, `go build`) rather than introducing external build systems. A
+Makefile wraps these commands in the `setup`, `lint`, `test` and `build`
+targets that the shared CI workflows call (P5.5); it holds no build logic of
+its own. Keeps the development workflow simple and dependency-light,
 consistent with E3.2 (minimal external dependencies).
 
 ### P5.4: Go Module System
@@ -31,9 +33,12 @@ consistent with E3.2 (minimal external dependencies).
 
 ### P5.5: GitHub Actions (CI and Release Automation)
 
-**Purpose:** Continuous integration (gofmt, vet, build, test, version check)
-and automated release cutting (tagging and publishing per P4.5).
+**Purpose:** Continuous integration (gofmt, vet, build, test, version check,
+PR title check), advisory AI review of pull requests, and automated release
+cutting (tagging and publishing per P4.5).
 **Rationale:** Native to the GitHub hosting already in use; no additional
-infrastructure or credentials to manage. Workflows are plain YAML invoking
-the standard toolchain (P5.3), keeping the automation dependency-light and
-consistent with E3.2.
+infrastructure to manage. CI, PR title and review workflows are shared across
+the developer's projects through `rfbigelow/ci-workflows`, pinned to a major
+version; they invoke the standard toolchain through the Makefile (P5.3). The
+AI review needs one credential, a Claude Code token. This keeps the
+automation dependency-light and consistent with E3.2.

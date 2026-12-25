@@ -5,18 +5,15 @@ A Go agent-harness library. Public surface is the single
 
 ## Before every commit
 
-Run all four CI checks — they are the source of truth (see
-CONTRIBUTING.md), and CI will reject a push that fails any of them:
+Run the same Makefile targets CI runs (see CONTRIBUTING.md); CI will
+reject a push that fails any of them:
 
 ```sh
-gofmt -l .      # must print nothing; fix with gofmt -w .
-go vet ./...
-go build ./...
-go test ./...
+make setup lint test build   # fix formatting with gofmt -w .
 ```
 
-`gofmt -l .` is the one that is easy to forget: hand-aligned comment
-columns and trailing blank lines both fail it.
+The gofmt check in `make lint` is the one that is easy to forget:
+hand-aligned comment columns and trailing blank lines both fail it.
 
 ## Workflow conventions
 
@@ -28,6 +25,9 @@ columns and trailing blank lines both fail it.
   the same PR.
 - **Everything merges via PR** — `main` is protected, including for the
   maintainer. `gh pr merge --auto --squash` once CI is green.
+- **PR titles are Conventional Commits** (`feat: ...`, `fix: ...`,
+  `docs: ...`; `!` for breaking changes). CI checks them, and the squash
+  merge must use the title as the commit subject.
 - **Versioning.** `agent/version.go` is the single source of truth; the
   `const Version = ` line must stay single-line (CI greps for it).
   Bump only in a release-worthy PR; tags are cut by CI, never by hand.
