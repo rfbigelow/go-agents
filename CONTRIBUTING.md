@@ -14,21 +14,27 @@ The rest of this document records the development workflow for the maintainer.
 
 ## Local checks
 
-CI runs five checks on every push and pull request. Four of them are plain Go
-commands — run the same commands locally before pushing; they are the source
-of truth, and there is deliberately no Makefile or task runner wrapping them
-(see requirement P5.3). The fifth (a version check, see "Releases and
-versioning" below) is CI-only and needs nothing beyond keeping
-`agent/version.go` sane:
+CI runs the project's Makefile targets through the shared workflows in
+[ci-workflows](https://github.com/rfbigelow/ci-workflows). The targets are thin
+wrappers around the standard Go toolchain (see requirement P5.3); run them
+locally before pushing:
 
 ```sh
-gofmt -l .      # lists unformatted files; output should be empty
-go vet ./...
-go build ./...
-go test ./...
+make setup lint test build
 ```
 
-If `gofmt -l .` reports any files, format them in place:
+| Target  | Runs                                     |
+|---------|------------------------------------------|
+| `setup` | `go mod download`                        |
+| `lint`  | `gofmt -l .` (must be empty), `go vet ./...` |
+| `test`  | `go test -race ./...`                    |
+| `build` | `go build ./...`                         |
+
+Three more checks run only in CI: a version check (see "Releases and
+versioning" below), a PR title check, and an AI review against
+[REVIEW.md](REVIEW.md). The AI review is advisory and doesn't block merging.
+
+If `make lint` reports unformatted files, format them in place:
 
 ```sh
 gofmt -w .
@@ -44,15 +50,19 @@ pull request.
 git checkout -b my-change
 # ...make changes, commit...
 git push -u origin my-change
-gh pr create --fill
+gh pr create --fill --title "feat: add my change"
 gh pr merge --auto --squash   # merges automatically once CI is green
 ```
+
+PR titles must be [Conventional Commits](https://www.conventionalcommits.org),
+such as `feat: ...`, `fix: ...` or `docs: ...`, with `!` before the colon for
+breaking changes. The title becomes the squash commit's subject.
 
 ### Branch protection rules on `main`
 
 - A pull request is required for every change.
-- The CI `build` check must pass before merging, and the branch must be up to
-  date with `main` first.
+- The CI checks `ci / ci`, `version` and `pr-title / check` must pass before
+  merging, and the branch must be up to date with `main` first.
 - No approving review is required — the maintainer may merge their own PR once
   CI is green.
 - Force-pushes and branch deletion are blocked.
