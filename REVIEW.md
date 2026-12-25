@@ -11,6 +11,8 @@ The AI reviewer reads this file. Keep it short and specific to this project.
   the matching requirement out of date.
 - Spec latitude resolved during implementation without a record in `changes/`.
 - Breaking changes to the public `agent` API that the PR doesn't call out.
+- Hand edits to the version in `agent/version.go`, `CHANGELOG.md` or
+  `.release-please-manifest.json`: release-please owns them.
 - New direct dependencies without a justification (E3.2).
 
 ## Worth mentioning (not blocking)
