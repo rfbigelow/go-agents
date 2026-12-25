@@ -30,8 +30,7 @@ make setup lint test build
 | `test`  | `go test -race ./...`                    |
 | `build` | `go build ./...`                         |
 
-Three more checks run only in CI: a version check (see "Releases and
-versioning" below), a PR title check, and an AI review against
+Two more checks run only in CI: a PR title check and an AI review against
 [REVIEW.md](REVIEW.md). The AI review is advisory and doesn't block merging.
 
 If `make lint` reports unformatted files, format them in place:
@@ -56,61 +55,50 @@ gh pr merge --auto --squash   # merges automatically once CI is green
 
 PR titles must be [Conventional Commits](https://www.conventionalcommits.org),
 such as `feat: ...`, `fix: ...` or `docs: ...`, with `!` before the colon for
-breaking changes. The title becomes the squash commit's subject.
+breaking changes. The title becomes the squash commit's subject, which decides
+the next version (see "Releases and versioning" below).
 
 ### Branch protection rules on `main`
 
 - A pull request is required for every change.
-- The CI checks `ci / ci`, `version` and `pr-title / check` must pass before
-  merging, and the branch must be up to date with `main` first.
+- The CI checks `ci / ci` and `pr-title / check` must pass before merging,
+  and the branch must be up to date with `main` first.
 - No approving review is required — the maintainer may merge their own PR once
   CI is green.
 - Force-pushes and branch deletion are blocked.
 
 ## Releases and versioning
 
-The module follows [semantic versioning](https://semver.org). The single
-source of truth is the `Version` constant in `agent/version.go`, whose value
-matches the git tag and Go module version exactly (leading `v`, e.g.
-`v0.1.0`). Releases are cut by CI (`.github/workflows/release.yml`) — never
-create version tags by hand.
+The module follows [semantic versioning](https://semver.org). Releases are
+automated with [release-please](https://github.com/googleapis/release-please),
+through the shared release workflow in
+[ci-workflows](https://github.com/rfbigelow/ci-workflows#releases). The next
+version comes from the commit subjects on `main` since the last release:
 
-### Cutting a stable release
+| Commit subject                | In changelog | Before 1.0 | From 1.0 |
+|-------------------------------|--------------|------------|----------|
+| `feat!:`, `fix!:`, ...        | yes          | minor      | major    |
+| `feat:`                       | yes          | minor      | minor    |
+| `fix:`                        | yes          | patch      | patch    |
+| `docs:`, `chore:`, `ci:`, ... | no           | none       | none     |
 
-1. In the PR that completes the release-worthy change (or a dedicated PR),
-   bump `Version` to the next stable semver, e.g. `v0.2.0`.
-2. Merge as usual (`gh pr merge --auto --squash`). CI validates on the PR
-   that the new version is stable, greater than `main`'s, and not already
-   tagged.
-3. On the push to `main`, the release workflow re-runs vet/build/test, tags
-   the squash commit `v0.2.0`, and publishes a GitHub Release with generated
-   notes.
+### Cutting a release
 
-PRs that do not bump `Version` (docs, refactors, partial work) merge as
-usual; the release workflow sees the tag already exists and exits as a no-op.
-
-### Cutting a pre-release
-
-Set `Version` to a pre-release version (e.g. `v0.2.0-rc.1`) and push the
-branch. The release workflow tags that commit and publishes a GitHub
-*pre-release*. Each iteration needs a new pre-release number (`-rc.2`, ...).
-Before merging to `main`, set `Version` to the final stable version — CI
-blocks merging a pre-release version into `main`.
+1. Merge changes as usual. A `feat:` or `fix:` opens or updates the release PR,
+   which bumps `Version` in `agent/version.go`, `.release-please-manifest.json`
+   and `CHANGELOG.md`.
+2. When ready to release, merge the release PR once its checks pass. The
+   release workflow tags the squash commit (e.g. `v0.6.0`) and publishes a
+   GitHub Release with the changelog entry as its notes.
 
 ### Rules and caveats
 
+- Never edit the version or create version tags by hand. `Version` always
+  matches the git tag and Go module version exactly (leading `v`).
 - Tags served by the Go module proxy are cached forever. Never delete and
   re-create a tag; ship a new patch version instead.
-- Tags are created with the workflow's `GITHUB_TOKEN`, so tag creation does
-  not trigger other workflows. The GitHub Release is created in the same job,
-  so nothing else needs to fire. (A future `on: release` workflow would need
-  a PAT or GitHub App token.)
-- A pre-release tag on an abandoned branch keeps its commit alive. If the
-  module proxy never served it, clean up with
-  `gh release delete vX.Y.Z-rc.N --cleanup-tag`; otherwise just abandon that
-  pre-release number.
-- If two PRs bump to the same version, the first to merge gets the tag; the
-  second merges as a no-op and its changes ship with the next bump.
+- Pre-releases are not supported. To try unreleased changes from another
+  module, use `go get github.com/rfbigelow/go-agents@<commit>`.
 
 ## Requirements
 

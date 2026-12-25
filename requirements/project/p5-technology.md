@@ -33,12 +33,14 @@ consistent with E3.2 (minimal external dependencies).
 
 ### P5.5: GitHub Actions (CI and Release Automation)
 
-**Purpose:** Continuous integration (gofmt, vet, build, test, version check,
-PR title check), advisory AI review of pull requests, and automated release
-cutting (tagging and publishing per P4.5).
+**Purpose:** Continuous integration (gofmt, vet, build, test, PR title check),
+advisory AI review of pull requests, and automated release cutting with
+release-please (versioning, changelog, tagging and publishing per P4.5).
 **Rationale:** Native to the GitHub hosting already in use; no additional
-infrastructure to manage. CI, PR title and review workflows are shared across
-the developer's projects through `rfbigelow/ci-workflows`, pinned to a major
-version; they invoke the standard toolchain through the Makefile (P5.3). The
-AI review needs one credential, a Claude Code token. This keeps the
-automation dependency-light and consistent with E3.2.
+infrastructure to manage. All workflows are shared across the developer's
+projects through `rfbigelow/ci-workflows`, pinned to a major version; CI
+invokes the standard toolchain through the Makefile (P5.3). Two credentials are
+needed: a Claude Code token for the AI review, and a GitHub App key for
+release pull requests, because those opened with the built-in token don't
+trigger CI. None of this adds dependencies to the library, consistent with
+E3.2.

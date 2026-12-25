@@ -28,9 +28,11 @@ hand-aligned comment columns and trailing blank lines both fail it.
 - **PR titles are Conventional Commits** (`feat: ...`, `fix: ...`,
   `docs: ...`; `!` for breaking changes). CI checks them, and the squash
   merge must use the title as the commit subject.
-- **Versioning.** `agent/version.go` is the single source of truth; the
-  `const Version = ` line must stay single-line (CI greps for it).
-  Bump only in a release-worthy PR; tags are cut by CI, never by hand.
+- **Versioning.** release-please derives versions from commit subjects and
+  keeps a release PR open; merging it cuts the release. Never edit
+  `agent/version.go`, `CHANGELOG.md` or `.release-please-manifest.json` by
+  hand, and never create tags by hand. Keep the `x-release-please-version`
+  marker on the `Version` line.
 - **Verification.** For library changes, also verify through the public
   package boundary using the `verify` skill (standalone consumer module),
   not just `go test`.
