@@ -110,7 +110,7 @@ func TestAnthropicCompleter_SimpleCompletion(t *testing.T) {
 
 	completer := NewAnthropicCompleter(client)
 	stream, err := completer.Complete(context.Background(), CompletionRequest{
-		Model:     anthropic.ModelClaudeSonnet4_5,
+		Model:     anthropic.ModelClaudeSonnet5_5,
 		MaxTokens: 100,
 		Messages:  []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock("hi"))},
 	})
@@ -149,7 +149,7 @@ func TestAnthropicCompleter_ThinkingAndSignatureDeltasSurface(t *testing.T) {
 
 	completer := NewAnthropicCompleter(client)
 	stream, err := completer.Complete(context.Background(), CompletionRequest{
-		Model:     anthropic.ModelClaudeSonnet4_5,
+		Model:     anthropic.ModelClaudeSonnet5_5,
 		MaxTokens: 100,
 		Messages:  []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock("hi"))},
 	})
@@ -253,7 +253,7 @@ func TestAnthropicCompleter_APIError(t *testing.T) {
 
 	completer := NewAnthropicCompleter(client)
 	stream, err := completer.Complete(context.Background(), CompletionRequest{
-		Model:     anthropic.ModelClaudeSonnet4_5,
+		Model:     anthropic.ModelClaudeSonnet5_5,
 		MaxTokens: 100,
 		Messages:  []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock("hi"))},
 	})
