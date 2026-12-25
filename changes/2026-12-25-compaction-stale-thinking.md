@@ -42,8 +42,10 @@ Consequences of the choice:
   check. The library doesn't track which model does (S2.9), and removal is valid
   on all of them.
 
-The requirement was checked against Anthropic's documentation and a mock that
-enforces the rule, not against the live API.
+The behavior was confirmed against the live API with Claude Opus 5.6. Without the
+change, both provided strategies (the sliding window in both modes) got the 400.
+With it, they passed, including after a resume; the sliding window was also
+checked with compaction in the middle of a tool loop.
 
 ## PEGS Impact
 

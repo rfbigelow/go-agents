@@ -918,10 +918,10 @@ the archival callback; an updated Agent.
   cacheable prefix (S2.17). A strategy that is a pure, deterministic function of
   the history (e.g., sliding-window truncation) may instead be applied
   *transiently* to the outgoing request without mutating committed state (other
-  than removing stale thinking, below), provided its output is stable across consecutive turns (its window advances in
-  chunks, not every turn). A transient transform that would change the request
-  prefix on every turn must be committed instead, to avoid invalidating the
-  conversation cache (S2.17) on every call.
+  than removing stale thinking, below), provided its output is stable across
+  consecutive turns (its window advances in chunks, not every turn). A transient
+  transform that would change the request prefix on every turn must be committed
+  instead, to avoid invalidating the conversation cache (S2.17) on every call.
 - **Invariant preservation.** The post-compaction committed history satisfies the
   S2.6 committed-state invariant and the five S2.15 resumption invariants with no
   read-side cleanup; `messages` (S2.6) on a compacted Agent still round-trips
