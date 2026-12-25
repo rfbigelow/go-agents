@@ -19,12 +19,6 @@ Core components:
 - **Tool Registry** -- manages tool definitions and dispatch
 - **Conversation State** -- maintains message history across turns
 
-Capabilities layer on progressively: tool use, human-in-the-loop approval,
-extended thinking, deterministic loop hooks (interpose non-LLM logic at
-`PreLLMCall`, `PreToolUse`, and `PostToolUse`), sub-agent composition
-(run a separate agent loop as a tool), and prompt caching (cache-control
-breakpoints on stable prefixes, enabled by default).
-
 ## Why This Exists
 
 go-agents is both a working library and a deliberate exercise in applying
@@ -95,35 +89,25 @@ go run ./examples/sub-agent/  # parent agent delegating to sub-agents
 
 ## Project Status
 
-M1 (Basic Conversation), M2 (Tool Use), M3 (HITL Example), M4
-(Extended Thinking), M5 (Deterministic Logic), M7 (Sub-Agent
-Composition), M8 (Prompt Caching), M9 (Conversation Resumption), and
-M10 (Context Compaction)
-are implemented: streaming completions, conversation state management,
-tool registration, parallel tool dispatch with
-a working human approval gate (see `examples/hitl/`), Extended Thinking
-with adaptive and enabled modes plus `output_config.effort` (see
-`examples/chat/`), typed loop hooks at `PreLLMCall`, `PreToolUse`, and
-`PostToolUse` for interposing deterministic non-LLM logic on the agent
-loop, sub-agent composition where a tool runs a separate agent loop —
-one-shot or multi-turn, with optional attributed stream forwarding and
-HITL propagation (see `examples/sub-agent/`), prompt caching with
-cache-control breakpoints on stable prefixes (enabled by default,
-opt-out via Config), conversation resumption via `NewAgentWithHistory` —
-construct an agent from persisted message history, validated against
-the S2.15 resumption invariants, opt-in conversation compaction — a
-`CompactionStrategy` extension point with library-provided
-hybrid-summarization and sliding-window strategies, manual, proactive
-(token-threshold), and reactive (on context overflow) triggers, token
-usage reporting via `Agent.Usage`, and archival of the replaced prefix
-for lossless resume — and observability (OTEL tracing +
-slog logging) across LLM calls, tool-dispatch batches, individual tool
-executions, and sub-agent invocations.
+Pre-1.0. All planned library capabilities are implemented; a larger example
+application is still to come.
 
-Planned milestones: Example Application (M6) — the dog-food application
-remains in progress.
+| Capability | What you get | Example |
+|---|---|---|
+| Streaming conversation | Streamed completions with managed message history | [`chat`](examples/chat/) |
+| Tool use | Tool registration and parallel dispatch | [`tool-use`](examples/tool-use/) |
+| Human approval | Approve or deny individual tool calls | [`hitl`](examples/hitl/) |
+| Extended thinking | Adaptive and enabled modes, plus effort control | [`chat`](examples/chat/) |
+| Loop hooks | Custom logic at `PreLLMCall`, `PreToolUse`, and `PostToolUse` | – |
+| Sub-agents | One-shot or multi-turn agents run as tools, with stream forwarding and approval propagation | [`sub-agent`](examples/sub-agent/) |
+| Prompt caching | Automatic cache breakpoints; on by default | – |
+| Resumption | Rebuild an agent from saved history with `NewAgentWithHistory` | – |
+| Context compaction | Opt-in summarization or sliding window; manual, token-threshold, or overflow triggers | – |
+| Observability | OpenTelemetry traces and `slog` logs throughout | – |
 
-See [requirements/](requirements/README.md) for the full PEGS requirements.
+See the [milestone schedule](requirements/project/p3-schedule.md) for
+development history and the [requirements](requirements/README.md) for the full
+spec.
 
 ## Dependencies
 
