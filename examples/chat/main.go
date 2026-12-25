@@ -90,15 +90,15 @@ func chatModel() anthropic.Model {
 	if m := os.Getenv("CHAT_MODEL"); m != "" {
 		return anthropic.Model(m)
 	}
-	return anthropic.ModelClaudeSonnet5_5
+	return anthropic.ModelClaudeSonnet5_6
 }
 
 // thinkingConfigFor returns the Extended Thinking configuration appropriate
 // for the given model, or nil for models not listed here (e.g., Haiku 4.5).
-// Adaptive-capable models use adaptive (the only
-// mode supported on Opus 4.7 and later); older Claude 4.x models use enabled
-// with a budget. Unknown models degrade to nil so the example does not surface
-// a pass-through API error to readers running it for the first time.
+// Adaptive-capable models use adaptive (the only mode supported on Opus 4.7
+// and later); older Claude 4.x models use enabled with a budget. Unknown models
+// degrade to nil so the example does not surface a pass-through API error to
+// readers running it for the first time.
 // Display is set to "summarized" so the chat UI can render thinking text.
 func thinkingConfigFor(model anthropic.Model) *agent.ThinkingConfig {
 	display := "summarized"
