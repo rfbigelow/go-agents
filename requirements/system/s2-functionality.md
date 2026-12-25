@@ -269,14 +269,16 @@ optional `budget_tokens` (when `type` is `enabled`), and optional `display`
 - **Signature opacity and preservation.** The `signature` field is opaque
   to the library; it is never inspected, parsed, or mutated. Thinking
   blocks appended to conversation state retain their signatures and are
-  resent verbatim on subsequent Completer requests.
+  resent verbatim on subsequent Completer requests, until a compaction
+  makes them stale and the library removes them whole (S2.18).
 - **Tool-use turn preservation.** When an assistant turn produces both
   thinking blocks and `tool_use` blocks, the thinking blocks remain part
   of that assistant message in conversation state. The next Completer
   request — the one carrying the corresponding `tool_result` — therefore
   includes the thinking blocks ahead of any later content, satisfying the
   Anthropic API's protocol requirement that thinking from a tool-use turn
-  be preserved across the tool result.
+  be preserved across the tool result. Compaction during the turn is the
+  exception (S2.18).
 - **Streaming surface.** The event stream (S2.3) yields `thinking_delta`
   and `signature_delta` events alongside `text_delta`, in the order the
   API produces them. Applications using `display: "summarized"` can render
@@ -896,8 +898,7 @@ history so a long-running session can continue within the model's context
 window. A compaction strategy is a transform over the committed message history
 that produces a shorter replacement for a prefix of that history. The library
 applies a strategy only at boundaries that preserve the protocol invariants
-(S2.6, S2.15): it never splits a `tool_use`/`tool_result` pair and never drops
-the `thinking` blocks of a retained tool-use turn (S2.9). With no strategy
+(S2.6, S2.15): it never splits a `tool_use`/`tool_result` pair. With no strategy
 configured, the library retains the full history unchanged (the library's
 default behavior).
 **Trigger:** A compaction trigger fires (S2.19) — proactive threshold, reactive
@@ -916,18 +917,30 @@ the archival callback; an updated Agent.
   computed a single time, is stable across subsequent turns, and becomes a new
   cacheable prefix (S2.17). A strategy that is a pure, deterministic function of
   the history (e.g., sliding-window truncation) may instead be applied
-  *transiently* to the outgoing request without mutating committed state,
-  provided its output is stable across consecutive turns (its window advances in
-  chunks, not every turn). A transient transform that would change the request
-  prefix on every turn must be committed instead, to avoid invalidating the
-  conversation cache (S2.17) on every call.
+  *transiently* to the outgoing request without mutating committed state (other
+  than removing stale thinking, below), provided its output is stable across
+  consecutive turns (its window advances in chunks, not every turn). A transient
+  transform that would change the request prefix on every turn must be committed
+  instead, to avoid invalidating the conversation cache (S2.17) on every call.
 - **Invariant preservation.** The post-compaction committed history satisfies the
   S2.6 committed-state invariant and the five S2.15 resumption invariants with no
   read-side cleanup; `messages` (S2.6) on a compacted Agent still round-trips
   through `new_agent_with_history` (S2.15). Compaction cuts only on turn
-  boundaries that keep every `tool_use` with its `tool_result` and retains the
-  `thinking` blocks of any retained tool-use turn verbatim, including signatures
-  (S2.9).
+  boundaries that keep every `tool_use` with its `tool_result`.
+- **Stale thinking is removed.** Models with preserved thinking (E1) reject a
+  thinking block when the messages before it differ from those it was produced
+  after, which is what compaction causes. The library therefore removes the
+  `thinking` and `redacted_thinking` blocks of all retained messages, including
+  those of the run in progress, when it commits a compaction. With a transient
+  strategy it removes those accumulated so far whenever the view sent changes
+  between full and compacted, or from one compacted view to another, and at the
+  end of a run whose last request was compacted. Text, `tool_use` and
+  `tool_result` blocks are kept, and thinking produced afterwards is preserved
+  as usual (S2.9). A message containing only thinking keeps a short placeholder
+  text. The library does this for every strategy, custom ones included.
+  Exception: when `thinking.type` is `enabled`, retained thinking stays verbatim,
+  because the models accepting that mode do not make this check and require the
+  thinking of a tool-use turn in progress.
 - **Archival of the replaced prefix.** Before a committed compaction discards the
   replaced prefix, the library delivers that prefix to a consumer-registered
   archival callback in the SDK-native representation (E1), so the application can
@@ -1035,7 +1048,10 @@ Completer (S2.14) and model.
 - **Sliding-window truncation.** Drops the oldest turns, cutting only on safe
   boundaries (S2.18), keeping a fixed recent window. It is deterministic, makes
   no LLM call, and may run transiently (S2.18) when its window advances in
-  chunks.
+  chunks. Under a transient strategy, requests alternate between the full and
+  compacted views as usage falls below the threshold and climbs back, and each
+  change discards the thinking accumulated so far (S2.18). Committing the
+  truncation avoids this and is preferable for Agents that use thinking.
 - Selecting a provided strategy is opt-in and overridable; consumers can
   implement S3.6 directly for custom behavior, such as selective payload pruning
   that shrinks large `tool_result` bodies while keeping turn structure.

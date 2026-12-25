@@ -86,7 +86,8 @@ library provides ready-made implementations (S2.21 — hybrid summarization and
 sliding-window truncation); applications can implement the interface directly for
 custom behavior. A summarizing strategy receives the Agent's Completer (S2.14) to
 generate the summary. The strategy must preserve the five resumption invariants
-(S2.15), the committed-state invariant (S2.6), and the thinking-block rule (S2.9).
+(S2.15) and the committed-state invariant (S2.6). It need not handle thinking
+blocks: the library removes those the compaction makes stale (S2.18).
 
 ## External System Interface
 

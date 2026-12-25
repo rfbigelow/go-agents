@@ -302,8 +302,14 @@ round-trip through the read interface, and rejection of malformed histories.
   satisfies the five S2.15 invariants and round-trips through
   `new_agent_with_history` (S2.6).
 - Compaction cuts only on safe boundaries: no `tool_use` is separated from its
-  `tool_result`, and a retained tool-use turn keeps its `thinking` blocks and
-  signatures verbatim (S2.9).
+  `tool_result`.
+- Against a mock that rejects any thinking block whose preceding content changed
+  since it was produced, runs succeed after a compaction with each provided
+  strategy: later in the same run (including mid tool loop), in later runs, and
+  after resuming from the persisted history. Thinking produced since the
+  compaction is retained.
+- When `thinking.type` is `enabled`, a retained tool-use turn keeps its
+  `thinking` blocks and signatures verbatim (S2.9).
 - The replaced prefix is delivered to the registered archival callback in the
   SDK-native representation before being discarded; with no callback registered,
   compaction still succeeds and the prefix is dropped.

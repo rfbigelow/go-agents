@@ -35,7 +35,11 @@ type Agent struct {
 	// strategy's own call, whose input is the prefix being summarized,
 	// not the conversation.
 	lastCallInputTokens int64
-	log                 *slog.Logger
+	// requestView identifies the view of the conversation carried by the
+	// current run's most recent request; see setRequestView. It is empty
+	// between runs.
+	requestView string
+	log         *slog.Logger
 }
 
 // NewAgent creates an Agent with the given Completer, ToolRegistry, and Config.
@@ -146,6 +150,10 @@ func (a *Agent) Run(ctx context.Context, message string, handler EventHandler) e
 	// totals persist across runs and are never reset.
 	a.usage.LastRun = UsageTotals{}
 
+	// Leave committed history whose thinking blocks are valid when it is
+	// sent in full, as a later run or a resumed Agent will do (S2.18).
+	defer a.setRequestView("")
+
 	maxIter := a.config.MaxIterations
 	if maxIter <= 0 {
 		maxIter = defaultMaxIterations
@@ -164,22 +172,24 @@ func (a *Agent) Run(ctx context.Context, message string, handler EventHandler) e
 		// pre-run committed prefix (startLen) is ever compacted, so
 		// the in-flight run's appends — and the rollback anchor —
 		// stay intact.
-		reqMessages := a.conversation.Messages()
-		if a.compaction.enabled() && startLen > 0 {
-			if th := a.compaction.proactiveThreshold(); th > 0 && a.lastCallInputTokens >= th {
-				var compErr error
-				reqMessages, _, compErr = a.applyStrategyForRequest(ctx, &startLen)
-				if compErr != nil {
-					if turn == 0 {
-						a.conversation.Rollback(1)
-					}
-					runErr = compErr
-					a.log.ErrorContext(ctx, "run failed",
-						logArgs(ctx, "turn", turn, "error", compErr.Error())...,
-					)
-					return fmt.Errorf("agent run: %w", compErr)
+		var reqMessages []anthropic.MessageParam
+		th := a.compaction.proactiveThreshold()
+		if a.compaction.enabled() && startLen > 0 && th > 0 && a.lastCallInputTokens >= th {
+			var compErr error
+			reqMessages, _, compErr = a.applyStrategyForRequest(ctx, &startLen)
+			if compErr != nil {
+				if turn == 0 {
+					a.conversation.Rollback(1)
 				}
+				runErr = compErr
+				a.log.ErrorContext(ctx, "run failed",
+					logArgs(ctx, "turn", turn, "error", compErr.Error())...,
+				)
+				return fmt.Errorf("agent run: %w", compErr)
 			}
+		} else {
+			a.setRequestView("")
+			reqMessages = a.conversation.Messages()
 		}
 
 		req := a.buildRequestFrom(reqMessages)
