@@ -94,8 +94,8 @@ func chatModel() anthropic.Model {
 }
 
 // thinkingConfigFor returns the Extended Thinking configuration appropriate
-// for the given model, or nil for models that do not support thinking
-// (e.g., Haiku, Claude 3.x). Adaptive-capable models use adaptive (the only
+// for the given model, or nil for models not listed here (e.g., Haiku 4.5).
+// Adaptive-capable models use adaptive (the only
 // mode supported on Opus 4.7 and later); older Claude 4.x models use enabled
 // with a budget. Unknown models degrade to nil so the example does not surface
 // a pass-through API error to readers running it for the first time.
@@ -104,25 +104,27 @@ func thinkingConfigFor(model anthropic.Model) *agent.ThinkingConfig {
 	display := "summarized"
 
 	switch model {
-	case anthropic.ModelClaudeFable5_1,
+	case anthropic.ModelClaudeFable5_2,
+		anthropic.ModelClaudeFable5_1,
 		anthropic.ModelClaudeFable5,
+		anthropic.ModelClaudeOpus5_6,
 		anthropic.ModelClaudeOpus5_5,
 		anthropic.ModelClaudeOpus5,
 		anthropic.ModelClaudeOpus4_8,
 		anthropic.ModelClaudeOpus4_7,
 		anthropic.ModelClaudeOpus4_6,
+		anthropic.ModelClaudeSonnet5_6,
 		anthropic.ModelClaudeSonnet5_5,
 		anthropic.ModelClaudeSonnet5,
-		anthropic.ModelClaudeSonnet4_6:
+		anthropic.ModelClaudeSonnet4_6,
+		anthropic.ModelClaudeHaiku5_5:
 		return &agent.ThinkingConfig{
 			Type:    "adaptive",
 			Display: &display,
 		}
 
 	case anthropic.ModelClaudeOpus4_5,
-		anthropic.ModelClaudeOpus4_5_20251101,
-		anthropic.ModelClaudeSonnet4_5,
-		anthropic.ModelClaudeSonnet4_5_20250929:
+		anthropic.ModelClaudeOpus4_5_20251101:
 		budget := int64(2048)
 		return &agent.ThinkingConfig{
 			Type:         "enabled",

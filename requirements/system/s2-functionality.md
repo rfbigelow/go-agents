@@ -654,6 +654,12 @@ or a propagated error (if retries were exhausted or the error is non-transient).
 it relies on the SDK's retry behavior. Non-transient errors (authentication
 failures, invalid requests) are propagated immediately. Custom Completer
 implementations are responsible for their own error handling.
+A response stream that stops receiving data is ended by the SDK after an idle
+limit (5 minutes by default) and is not retried. `run` returns an error that
+wraps `context.DeadlineExceeded`, even though the caller's own context has not
+expired. The library does not override the limit; the consuming application
+changes or disables it on the client it provides
+(`option.WithStreamIdleTimeout()`).
 **Relates to:** S1.2 (Completer), E2.2 (Anthropic Go SDK).
 
 ## Tool Registry (S1.3)
