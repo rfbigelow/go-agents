@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.8.0](https://github.com/rfbigelow/go-agents/compare/v0.7.0...v0.8.0) (2026-12-26)
+
+
+### Features
+
+* continue after a failed run (S2.2, S2.6, S2.15, S2.22) ([#35](https://github.com/rfbigelow/go-agents/issues/35)) ([4179949](https://github.com/rfbigelow/go-agents/commit/4179949aae612efab14710d4762cd7d870f5d849))
+
+
+### Bug Fixes
+
+* keep refused turns out of history (S2.2, S2.6, S2.11) ([#39](https://github.com/rfbigelow/go-agents/issues/39)) ([66e1926](https://github.com/rfbigelow/go-agents/commit/66e19262ae1e2b52fb9d225ebc93bf874997aa95))
+* reject incomplete compaction summaries (S2.19, S2.21) ([#41](https://github.com/rfbigelow/go-agents/issues/41)) ([ee63dce](https://github.com/rfbigelow/go-agents/commit/ee63dceb35bee255e876e2d31c8d6daaba697fb5))
+* return the session handle when a sub-agent call fails (S2.11) ([#37](https://github.com/rfbigelow/go-agents/issues/37)) ([2fe8152](https://github.com/rfbigelow/go-agents/commit/2fe81529da7fe4c95942623bc8ca218923ea026b))
+
 ## [0.7.0](https://github.com/rfbigelow/go-agents/compare/v0.6.1...v0.7.0) (2026-12-26)
 
 
