@@ -45,7 +45,7 @@ response is returned to the caller.
 **Method:** Test with mocked API responses that always request tool calls.
 **Pass condition:** The Agent stops after the configured maximum iteration count
 and returns an error to the caller. Conversation state is preserved up to the
-last completed turn.
+last completed turn, so it ends with pending tool results (S2.6).
 
 ### S6.5: Unknown Tool Handling
 
@@ -108,9 +108,9 @@ parent's agent loop continues.
 
 **Verifies:** S2.2, S2.7, S4.1 (API error)
 **Method:** Test with mocked API returning non-transient errors.
-**Pass condition:** The error is returned to the consumer. Conversation state
-does not include the message that prompted the error. Prior conversation history
-is preserved.
+**Pass condition:** The error is returned to the consumer. When the first call of
+a run fails, conversation state does not include the message that prompted the
+error, and prior conversation history is preserved. S6.43 covers later calls.
 
 ### S6.9: Transient Error Retry
 
@@ -120,6 +120,39 @@ is preserved.
 **Pass condition:** Transient errors are retried per the SDK's retry behavior.
 If retries succeed, the conversation continues normally. If retries are exhausted,
 the error propagates to the consumer per S6.8.
+
+### S6.43: Failed Run Keeps Completed Turns
+
+**Verifies:** S2.2, S2.6, S2.8, S2.10, S4.2 (run fails after a tool turn)
+**Method:** Test with mocked API responses that request a tool, then fail the run
+in each of these ways: maximum iterations, API error, cancellation, failed
+proactive compaction, hook abort, hook handler error, hook panic, and approval
+callback panic. Repeat all except maximum iterations with the failure in the first
+turn.
+**Pass condition:**
+- After a completed tool turn, `messages` ends with that turn's tool results, holds
+  nothing from the turn in progress, and is accepted by `new_agent_with_history`.
+- When the first turn fails, `messages` equals the history before the run. This
+  includes a history that ended with pending tool results.
+- A following `run` succeeds. Its request alternates roles, and the pending
+  results and the new text are in one user message, results first.
+
+### S6.44: Continuing a Run
+
+**Verifies:** S2.22, S4.2 (maximum iterations reached, run fails after a tool turn)
+**Method:** Test with mocked API responses, continuing after a failed run both on
+the same Agent and on one created from its persisted history.
+**Pass condition:**
+- The first request carries the history unchanged, with no added message. The tools
+  whose results are pending are not run again.
+- The loop goes on through further tool turns to a final response, with a full
+  iteration limit. The run result, events, hooks and last-run usage are as for
+  `run`.
+- If `continue` fails, history is kept as S6.43 describes, and a second `continue`
+  can succeed.
+- `can_continue` is true only when history ends with pending tool results. When it
+  is false, including for an empty history, `continue` returns an identifiable
+  error, makes no LLM call and leaves the conversation unchanged.
 
 ### S6.10: Sub-Agent Composition
 
@@ -236,9 +269,9 @@ an approval callback is required when HITL-flagged tools are present.
 panics. Mock API returns a tool-use request for the HITL tool.
 **Pass condition:** The Agent does not recover the panic. `run` returns an
 error representing the panic. Conversation state is preserved up to the turn
-before the callback invocation — the partial turn (user message and LLM
-tool-use response) is not retained. Log output includes the panic details
-(per S2.13).
+before the callback invocation — the partial turn (LLM tool-use response, and the
+user message if this is the run's first turn) is not retained. Log output
+includes the panic details (per S2.13).
 
 ### S6.25: Extended Thinking
 
@@ -294,7 +327,8 @@ modes, the streaming surface, and multi-turn preservation.
 round-trip through the read interface, and rejection of malformed histories.
 **Pass condition:**
 - An Agent constructed with a valid prior history (empty, or ending with an
-  assistant message and otherwise satisfying the five S2.15 invariants)
+  assistant message or pending tool results, and otherwise satisfying the five
+  S2.15 invariants)
   initializes its conversation state to that history; a subsequent `run`
   extends from the supplied history and the API request includes the prior
   messages.
@@ -304,7 +338,8 @@ round-trip through the read interface, and rejection of malformed histories.
   combination of `new_agent` and one or more `run` calls, constructing
   Agent B via `new_agent_with_history(c, r, cfg, messages(A))` succeeds and
   satisfies `messages(B) = messages(A)`. The round-trip is exercised against
-  histories that include text-only assistant turns and tool-use turns.
+  histories that include text-only assistant turns, tool-use turns, and pending
+  tool results left by a failed run.
 - Thinking-bearing turn round-trip: for a history whose assistant turn
   contains both `thinking` blocks (with non-empty `signature` fields) and
   `tool_use` blocks, construction succeeds, `messages` on the resulting
@@ -315,7 +350,8 @@ round-trip through the read interface, and rejection of malformed histories.
 - An Agent constructed with each of the following malformed histories
   yields a constructor error identifying the violated rule, and no Agent
   is returned:
-  (1) a history ending with a user message;
+  (1) a history ending with a user message that contains text, alone or after
+      `tool_result` blocks, and one ending with an empty user message;
   (2) a history beginning with an assistant message, and a history with two
       consecutive same-role messages;
   (3) a history containing an assistant `tool_use` block whose ID has no
@@ -338,6 +374,10 @@ round-trip through the read interface, and rejection of malformed histories.
   `new_agent_with_history` (S2.6).
 - Compaction cuts only on safe boundaries: no `tool_use` is separated from its
   `tool_result`.
+- With pending tool results, each provided strategy compacts older turns and keeps
+  the results and the message that requested them, for each trigger (S2.19) and
+  for both `run` and `continue`. A custom strategy that replaces either one gets
+  an error, and history is unchanged.
 - Against a mock that rejects any thinking block whose preceding content changed
   since it was produced, runs succeed after a compaction with each provided
   strategy: later in the same run (including mid tool loop), in later runs, and
@@ -586,18 +626,19 @@ log entries.
 | Requirement | Verified by |
 |-------------|-------------|
 | S2.1 | S6.1, S6.15 |
-| S2.2 | S6.1, S6.3, S6.4, S6.8, S6.15, S6.40, S6.41 |
+| S2.2 | S6.1, S6.3, S6.4, S6.8, S6.15, S6.40, S6.41, S6.43 |
 | S2.3 | S6.1, S6.15, S6.35 |
 | S2.4 | S6.2, S6.21, S6.15, S6.23 |
 | S2.5 | S6.2, S6.5, S6.6, S6.7, S6.18, S6.19, S6.20, S6.15, S6.23 |
-| S2.6 | S6.1, S6.15, S6.24 (round-trip rule), S6.40 |
+| S2.6 | S6.1, S6.15, S6.24 (round-trip rule), S6.40, S6.43 |
 | S2.7 | S6.8, S6.9 |
-| S2.8 | S6.18, S6.19, S6.20, S6.21, S6.22, S6.23, S6.28, S6.34, S6.39 |
+| S2.8 | S6.18, S6.19, S6.20, S6.21, S6.22, S6.23, S6.28, S6.34, S6.39, S6.43 |
 | S2.9 | S6.25 |
-| S2.10 | S6.27, S6.28, S6.29, S6.30, S6.31 |
+| S2.10 | S6.27, S6.28, S6.29, S6.30, S6.31, S6.43 |
 | S2.11 | S6.10, S6.11, S6.12, S6.33, S6.34, S6.35, S6.39, S6.42 |
 | S2.12 | S6.16, S6.14 |
 | S2.13 | S6.17 |
 | S2.15 | S6.24 |
 | S2.16 | S6.26 |
 | S2.17 | S6.32 |
+| S2.22 | S6.44 |

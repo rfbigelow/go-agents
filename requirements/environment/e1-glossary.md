@@ -108,7 +108,7 @@ The inner runtime cycle within a single Agent run: send the conversation to
 the LLM, receive a response, check if the response contains tool-use
 requests, dispatch tools, append results, and repeat until the LLM produces
 a final (non-tool-use) response. The agent loop is driven by the Agent
-and executes within a single call to `run`. Distinguished from the
+and executes within a single call to `run` or `continue`. Distinguished from the
 conversation loop, which is the outer cycle driven by the user.
 
 ### Conversation Loop
@@ -117,7 +117,8 @@ The outer cycle of a multi-turn conversation: the user sends a message, the
 Agent runs (executing the agent loop) and produces a response, the user
 sends the next message, and so on. The conversation loop is driven by the
 consuming application, not by the library. Each iteration of the
-conversation loop corresponds to one call to `run`.
+conversation loop corresponds to one call to `run`, unless that run fails and
+the application continues it.
 
 ### Conversation State
 
@@ -128,6 +129,13 @@ application can control resource-significant aspects such as history bounds
 and compaction strategy, and may persist conversation history externally
 to resume a session in a later process. Persistence itself is the
 application's responsibility.
+
+### Pending Tool Results
+
+Tool results at the end of the conversation history that the model has not yet
+responded to, left when a run fails after its tools ran. The Messages API gives
+them the user role, although they come from the application rather than the person
+using it.
 
 ### Extended Thinking
 

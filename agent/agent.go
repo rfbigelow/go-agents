@@ -52,7 +52,10 @@ func NewAgent(completer Completer, registry *ToolRegistry, config Config) *Agent
 	}
 }
 
-// Conversation returns the current conversation state.
+// Conversation returns the current conversation state. A turn is added
+// once it is complete, so between runs the result can always be passed to
+// NewAgentWithHistory (S2.6). After a failed run it can end with tool
+// results that the model has not responded to; see [Agent.CanContinue].
 func (a *Agent) Conversation() []anthropic.MessageParam {
 	return a.conversation.Messages()
 }
@@ -99,7 +102,47 @@ type EventHandler func(Event)
 // Run succeeds whenever the model gives a final response, even one that
 // was cut off or refused; use [RunResult.Complete] to tell. An error means
 // that no final response was reached, and the result is then empty (S2.2).
+//
+// A failed Run keeps the turns it completed and nothing of the turn in
+// progress. If it completed any, the conversation ends with tool results
+// that the model has not responded to. Call [Agent.Continue] to go on from
+// them, or Run to add a new message after them.
 func (a *Agent) Run(ctx context.Context, message string, handler EventHandler) (RunResult, error) {
+	return a.run(ctx, func(msgs []anthropic.MessageParam) []anthropic.MessageParam {
+		return withUserText(msgs, message)
+	}, handler)
+}
+
+// CanContinue reports whether the conversation ends with tool results that
+// the model has not responded to (S2.6), as it can after a failed run or
+// when such a conversation was resumed with NewAgentWithHistory.
+func (a *Agent) CanContinue() bool {
+	return endsWithPendingToolResults(a.conversation.messages)
+}
+
+// Continue lets the model respond to pending tool results without a new
+// user message (S2.22), to pick up the work of a failed run. It returns
+// ErrNothingToContinue, and does nothing, unless CanContinue reports true.
+//
+// Continue is otherwise the same as Run, and starts with a full iteration
+// limit. The tools whose results are pending are not run again.
+func (a *Agent) Continue(ctx context.Context, handler EventHandler) (RunResult, error) {
+	if !a.CanContinue() {
+		return RunResult{}, ErrNothingToContinue
+	}
+	return a.run(ctx, func(msgs []anthropic.MessageParam) []anthropic.MessageParam {
+		return msgs
+	}, handler)
+}
+
+// run executes the agent loop for Run and Continue. addInput returns the
+// messages it is given with the run's input added.
+//
+// The conversation changes only when a turn completes: the input and the
+// response are committed together with the results of any tool calls. A
+// failure at any point therefore leaves the completed turns and needs no
+// cleanup (S2.2).
+func (a *Agent) run(ctx context.Context, addInput func([]anthropic.MessageParam) []anthropic.MessageParam, handler EventHandler) (RunResult, error) {
 	ctx, span := startSpan(ctx, "agent.run",
 		attribute.String("agent.model", string(a.config.Model)),
 	)
@@ -143,12 +186,29 @@ func (a *Agent) Run(ctx context.Context, message string, handler EventHandler) (
 		logArgs(ctx, "model", string(a.config.Model))...,
 	)
 
-	// Capture the conversation length BEFORE appending the user message so
-	// that a hook failure mid-Run can roll back to the last completed turn
-	// (S2.10). This is distinct from the Completer-error rollback, which
-	// only rolls back the user message on turn 0.
+	// fail ends the run with err. Nothing of the turn in progress has been
+	// committed, so there is nothing to undo.
+	fail := func(turn int, err error) (RunResult, error) {
+		runErr = err
+		a.log.ErrorContext(ctx, "run failed",
+			logArgs(ctx, "turn", turn, "error", err.Error())...,
+		)
+		return RunResult{}, fmt.Errorf("agent run: %w", err)
+	}
+
+	// Only messages from before the run are ever compacted (S2.19).
 	startLen := a.conversation.Len()
-	a.conversation.Append(anthropic.NewUserMessage(anthropic.NewTextBlock(message)))
+
+	// commitTurn adds a completed turn to the conversation, along with the
+	// run's input if this is its first.
+	commitTurn := func(turn int, msgs ...anthropic.MessageParam) {
+		if turn == 0 {
+			a.conversation.Replace(addInput(a.conversation.Messages()))
+		}
+		for _, m := range msgs {
+			a.conversation.Append(m)
+		}
+	}
 
 	// Each Run replaces the last-run usage component (S2.20). Cumulative
 	// totals persist across runs and are never reset.
@@ -166,34 +226,28 @@ func (a *Agent) Run(ctx context.Context, message string, handler EventHandler) (
 	for turn := 0; turn < maxIter; turn++ {
 		turns = turn + 1
 		if err := ctx.Err(); err != nil {
-			runErr = err
-			return RunResult{}, fmt.Errorf("agent run: %w", err)
+			return fail(turn, err)
 		}
 
 		// Proactive compaction trigger (S2.19): evaluated before each
 		// LLM call, firing once the most recent call's input-side
 		// tokens have crossed the configured threshold. Only the
 		// pre-run committed prefix (startLen) is ever compacted, so
-		// the in-flight run's appends — and the rollback anchor —
-		// stay intact.
+		// the in-flight run's appends stay intact.
 		var reqMessages []anthropic.MessageParam
 		th := a.compaction.proactiveThreshold()
 		if a.compaction.enabled() && startLen > 0 && th > 0 && a.lastCallInputTokens >= th {
 			var compErr error
 			reqMessages, _, compErr = a.applyStrategyForRequest(ctx, &startLen)
 			if compErr != nil {
-				if turn == 0 {
-					a.conversation.Rollback(1)
-				}
-				runErr = compErr
-				a.log.ErrorContext(ctx, "run failed",
-					logArgs(ctx, "turn", turn, "error", compErr.Error())...,
-				)
-				return RunResult{}, fmt.Errorf("agent run: %w", compErr)
+				return fail(turn, compErr)
 			}
 		} else {
 			a.setRequestView("")
 			reqMessages = a.conversation.Messages()
+		}
+		if turn == 0 {
+			reqMessages = addInput(reqMessages)
 		}
 
 		req := a.buildRequestFrom(reqMessages)
@@ -203,8 +257,7 @@ func (a *Agent) Run(ctx context.Context, message string, handler EventHandler) (
 		// that never went out.
 		preDecision, preErr := a.invokePreLLMCall(ctx, PreLLMCallEvent{Request: req, Turn: turn})
 		if preErr != nil {
-			runErr = preErr
-			return RunResult{}, a.abortRun(ctx, startLen, turn, preErr)
+			return fail(turn, preErr)
 		}
 
 		var response anthropic.Message
@@ -221,9 +274,7 @@ func (a *Agent) Run(ctx context.Context, message string, handler EventHandler) (
 			response = d.Message
 			apiCall = false
 		case PreLLMCallAbort:
-			abortErr := &HookAbortError{Hook: hookPointPreLLMCall, Reason: d.Reason}
-			runErr = abortErr
-			return RunResult{}, a.abortRun(ctx, startLen, turn, abortErr)
+			return fail(turn, &HookAbortError{Hook: hookPointPreLLMCall, Reason: d.Reason})
 		default:
 			// Defensive — unknown decision type from a future or buggy hook.
 			// Treat as Continue and log.
@@ -248,18 +299,14 @@ func (a *Agent) Run(ctx context.Context, message string, handler EventHandler) (
 					logArgs(ctx, "turn", turn, "error", compErr.Error())...,
 				)
 			case applied:
+				if turn == 0 {
+					retryMessages = addInput(retryMessages)
+				}
 				response, err = a.complete(ctx, a.buildRequestFrom(retryMessages), handler, turn)
 			}
 		}
 		if err != nil {
-			if turn == 0 {
-				a.conversation.Rollback(1)
-			}
-			runErr = err
-			a.log.ErrorContext(ctx, "run failed",
-				logArgs(ctx, "turn", turn, "error", err.Error())...,
-			)
-			return RunResult{}, fmt.Errorf("agent run: %w", err)
+			return fail(turn, err)
 		}
 		if apiCall {
 			// Accumulate this call's reported usage (S2.20). A hook-
@@ -284,7 +331,7 @@ func (a *Agent) Run(ctx context.Context, message string, handler EventHandler) (
 					)...,
 				)
 			}
-			a.conversation.Append(msg)
+			commitTurn(turn, msg)
 			a.log.InfoContext(ctx, "run completed",
 				logArgs(ctx,
 					"stop_reason", string(response.StopReason),
@@ -298,25 +345,23 @@ func (a *Agent) Run(ctx context.Context, message string, handler EventHandler) (
 			return newRunResult(response), nil
 		}
 
-		a.conversation.Append(response.ToParam())
-
 		calls := extractToolCalls(response)
 		if len(calls) == 0 {
 			// Defensive: stop_reason=tool_use without tool_use blocks.
 			// Treat as final.
+			commitTurn(turn, response.ToParam())
 			return newRunResult(response), nil
 		}
 
 		results, _, batchErr := a.executeToolBatch(ctx, calls, turn)
 		if batchErr != nil {
-			runErr = batchErr
-			return RunResult{}, a.abortRun(ctx, startLen, turn, batchErr)
+			return fail(turn, batchErr)
 		}
 		blocks := make([]anthropic.ContentBlockParamUnion, len(results))
 		for i, r := range results {
 			blocks[i] = anthropic.NewToolResultBlock(r.ID, r.Content, r.IsError)
 		}
-		a.conversation.Append(anthropic.NewUserMessage(blocks...))
+		commitTurn(turn, response.ToParam(), anthropic.NewUserMessage(blocks...))
 	}
 
 	runErr = ErrMaxIterations
@@ -474,8 +519,13 @@ func (a *Agent) complete(ctx context.Context, req CompletionRequest, handler Eve
 }
 
 // ErrMaxIterations is returned when the agent loop exceeds the
-// configured maximum iteration count.
+// configured maximum iteration count. The completed turns are kept, so
+// [Agent.Continue] can go on from them.
 var ErrMaxIterations = errors.New("maximum iterations exceeded")
+
+// ErrNothingToContinue is returned by [Agent.Continue] when the
+// conversation does not end with pending tool results (S2.22).
+var ErrNothingToContinue = errors.New("no pending tool results to continue from")
 
 // logHookAction logs at Info level when a hook returned a non-Continue
 // decision and the loop took a corresponding non-default path. Observers
@@ -505,22 +555,6 @@ func (a *Agent) invokePreLLMCall(ctx context.Context, ev PreLLMCallEvent) (decis
 		return nil, &HookHandlerError{Hook: hookPointPreLLMCall, Err: err}
 	}
 	return d, nil
-}
-
-// abortRun is the common cleanup path for hook failures (S2.10): it
-// rolls the conversation back to the state captured at the start of
-// Run, logs the failure, and returns the wrapped error to be returned
-// from Run. The caller is responsible for setting runErr before
-// returning so the deferred span close records the failure.
-func (a *Agent) abortRun(ctx context.Context, startLen, turn int, err error) error {
-	n := a.conversation.Len() - startLen
-	if n > 0 {
-		a.conversation.Rollback(n)
-	}
-	a.log.ErrorContext(ctx, "run failed",
-		logArgs(ctx, "turn", turn, "error", err.Error())...,
-	)
-	return fmt.Errorf("agent run: %w", err)
 }
 
 // invokePreToolUse wraps a PreToolUse hook invocation with the
@@ -636,7 +670,7 @@ func (a *Agent) executeToolBatch(ctx context.Context, calls []ToolCall, turn int
 		dispatchResults, err := a.registry.dispatch(ctx, survivorCalls, a.log)
 		if err != nil {
 			// Approval-callback panic (S2.8): fatal to the run; the
-			// caller rolls the partial turn back via abortRun.
+			// caller ends the run without committing the turn.
 			return nil, nil, err
 		}
 		for i, r := range dispatchResults {

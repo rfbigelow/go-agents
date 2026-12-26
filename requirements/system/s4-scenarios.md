@@ -37,9 +37,9 @@ registered.
 
 - **API error on any turn:** The Completer receives a non-transient error from
   the Anthropic API (e.g., invalid request, authentication failure). The Agent
-  returns the error to the consumer. Conversation history is preserved as it
-  was before the failing message — the message that prompted the error is not
-  appended.
+  returns the error to the consumer. No tools are registered here, so no turn was
+  completed: conversation history is as it was before the run, without the message
+  that prompted the error (S2.2). For an error after tool use, see S4.2.
 - **Transient API error:** The Completer receives a transient error (rate limit,
   timeout, server error). Retry behavior per S2.7 applies. If retries are
   exhausted, the error propagates to the consumer as above.
@@ -69,9 +69,18 @@ registered.
 - **Maximum iterations reached:** The agent loop hits the configured
   maximum iteration count. The Agent stops the loop and returns an error to
   the consumer. Conversation state is preserved up to the last completed turn.
+  The consumer can call `continue` to let the model go on from the pending tool
+  results (S2.22).
+- **Resuming with a new message:** After a failed run, the consumer calls `run`
+  with a new message instead (e.g., "stop there and summarize"). The model
+  receives the pending tool results followed by that message (S2.6).
 
 **Error cases:**
 
+- **Run fails after a tool turn:** An API error or cancellation ends the run after
+  one or more completed turns. Those turns are kept (S2.2). The consumer calls
+  `continue`, or persists the history and does so in a later process (S2.15). The
+  completed tools are not run again.
 - **Tool returns an error:** The tool implementation returns a Go error. The
   Agent converts it to an error tool result and sends it back to the LLM. The
   agent loop continues.
