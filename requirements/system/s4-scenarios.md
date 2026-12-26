@@ -27,6 +27,9 @@ registered.
   strategy is configured, the Agent returns the error to the consumer without
   appending the new message to history. The consumer can then apply its own
   conversation management strategy (clear, compaction) and retry.
+- **No complete summary:** The history crosses the configured threshold, but the
+  model refuses to summarize it or is cut off. The Agent logs a warning and sends
+  the full history (S2.19). If that overflows, the flow above applies.
 - **Response cut off or refused:** The model stops before finishing its answer
   (e.g., it reaches max tokens, or refuses). `run` succeeds, and its result
   reports that the response is incomplete and why (S2.2). The consumer decides

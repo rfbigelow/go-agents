@@ -88,7 +88,9 @@ custom behavior. A summarizing strategy receives the Agent's Completer (S2.14) t
 generate the summary. The strategy must preserve the five resumption invariants
 (S2.15) and the committed-state invariant (S2.6), and must not replace pending
 tool results or the message that requested them (S2.18). It need not handle thinking
-blocks: the library removes those the compaction makes stale (S2.18).
+blocks: the library removes those the compaction makes stale (S2.18). It can report
+that it got no complete summary with an error the library identifies (S2.19,
+S2.21).
 
 ## External System Interface
 
