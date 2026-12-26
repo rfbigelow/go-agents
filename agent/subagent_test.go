@@ -342,7 +342,7 @@ func TestSubAgent_SharedGatePanic_AbortsParentRun(t *testing.T) {
 	}
 	a := NewAgent(parent, parentReg, Config{Model: subTestModel, MaxTokens: 100})
 
-	err := a.Run(context.Background(), "delegate the danger", nil)
+	_, err := a.Run(context.Background(), "delegate the danger", nil)
 	var panicErr *ApprovalPanicError
 	if !errors.As(err, &panicErr) {
 		t.Fatalf("expected *ApprovalPanicError from parent Run, got %T: %v", err, err)
@@ -377,7 +377,7 @@ func TestSubAgent_LocalGatePanic_ParentContinues(t *testing.T) {
 	}
 	a := NewAgent(parent, parentReg, Config{Model: subTestModel, MaxTokens: 100})
 
-	if err := a.Run(context.Background(), "delegate the danger", nil); err != nil {
+	if _, err := a.Run(context.Background(), "delegate the danger", nil); err != nil {
 		t.Fatalf("parent Run must continue past a sub-agent-local gate panic: %v", err)
 	}
 	// user, assistant(tool_use), user(tool_result), assistant(final).

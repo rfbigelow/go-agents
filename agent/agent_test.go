@@ -29,6 +29,7 @@ type scriptedResponse struct {
 	CacheCreationInputTokens int64
 	CacheReadInputTokens     int64
 	StopReason               anthropic.StopReason // "" derives it from ToolCalls
+	StopDetails              anthropic.RefusalStopDetails
 }
 
 type scriptedToolCall struct {
@@ -134,6 +135,7 @@ func (m *mockCompleter) buildStream(r scriptedResponse) *EventStream {
 	if r.StopReason != "" {
 		msg.StopReason = r.StopReason
 	}
+	msg.StopDetails = r.StopDetails
 
 	// Round-trip through JSON so ContentBlockUnion.JSON.raw is populated.
 	// Without this, Message.ToParam() projects each block via its AsXxx()
@@ -162,7 +164,7 @@ func TestAgent_SimpleConversation(t *testing.T) {
 	})
 
 	var received []string
-	err := a.Run(context.Background(), "Hi there", func(e Event) {
+	_, err := a.Run(context.Background(), "Hi there", func(e Event) {
 		if e.Type == EventTextDelta {
 			received = append(received, e.Text)
 		}
@@ -188,10 +190,10 @@ func TestAgent_MultiTurnConversation(t *testing.T) {
 		MaxTokens: 100,
 	})
 
-	if err := a.Run(context.Background(), "first", nil); err != nil {
+	if _, err := a.Run(context.Background(), "first", nil); err != nil {
 		t.Fatalf("Run 1 failed: %v", err)
 	}
-	if err := a.Run(context.Background(), "second", nil); err != nil {
+	if _, err := a.Run(context.Background(), "second", nil); err != nil {
 		t.Fatalf("Run 2 failed: %v", err)
 	}
 
@@ -208,7 +210,7 @@ func TestAgent_ErrorRollsBackUserMessage(t *testing.T) {
 		MaxTokens: 100,
 	})
 
-	err := a.Run(context.Background(), "hello", nil)
+	_, err := a.Run(context.Background(), "hello", nil)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -225,7 +227,7 @@ func TestAgent_NilHandler(t *testing.T) {
 		MaxTokens: 100,
 	})
 
-	if err := a.Run(context.Background(), "hello", nil); err != nil {
+	if _, err := a.Run(context.Background(), "hello", nil); err != nil {
 		t.Fatalf("Run with nil handler failed: %v", err)
 	}
 }
@@ -253,7 +255,7 @@ func TestAgent_ToolLoop_Happy(t *testing.T) {
 	})
 
 	var received []string
-	err := a.Run(context.Background(), "what time?", func(e Event) {
+	_, err := a.Run(context.Background(), "what time?", func(e Event) {
 		if e.Type == EventTextDelta {
 			received = append(received, e.Text)
 		}
@@ -305,7 +307,7 @@ func TestAgent_ToolLoop_ParallelBatch(t *testing.T) {
 	}
 	a := NewAgent(mock, registry, Config{Model: "claude-sonnet-4-5", MaxTokens: 100})
 
-	if err := a.Run(context.Background(), "do both", nil); err != nil {
+	if _, err := a.Run(context.Background(), "do both", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 
@@ -339,7 +341,7 @@ func TestAgent_ToolLoop_MaxIterations(t *testing.T) {
 		MaxIterations: 3,
 	})
 
-	err := a.Run(context.Background(), "go", nil)
+	_, err := a.Run(context.Background(), "go", nil)
 	if err == nil {
 		t.Fatal("expected error from MaxIterations breach")
 	}
@@ -363,7 +365,7 @@ func TestAgent_ToolLoop_UnknownToolContinues(t *testing.T) {
 	}
 	a := NewAgent(mock, registry, Config{Model: "claude-sonnet-4-5", MaxTokens: 100})
 
-	if err := a.Run(context.Background(), "use missing", nil); err != nil {
+	if _, err := a.Run(context.Background(), "use missing", nil); err != nil {
 		t.Fatalf("Run should not error on unknown tool: %v", err)
 	}
 	if mock.call != 2 {
@@ -389,7 +391,7 @@ func TestAgent_ToolLoop_MidLoopErrorNoRollback(t *testing.T) {
 	}
 	a := NewAgent(mock, registry, Config{Model: "claude-sonnet-4-5", MaxTokens: 100})
 
-	err := a.Run(context.Background(), "start", nil)
+	_, err := a.Run(context.Background(), "start", nil)
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -433,7 +435,7 @@ func TestAgent_HITLApprovalPanic_RollsBackPartialTurn(t *testing.T) {
 		Logger: slog.New(logHandler),
 	})
 
-	err := a.Run(context.Background(), "do the thing", nil)
+	_, err := a.Run(context.Background(), "do the thing", nil)
 	if err == nil {
 		t.Fatal("expected error from Run")
 	}
@@ -500,13 +502,13 @@ func TestAgent_HITLApprovalPanic_PreservesCompletedRuns(t *testing.T) {
 	}
 	a := NewAgent(mock, registry, Config{Model: "claude-sonnet-4-5", MaxTokens: 100})
 
-	if err := a.Run(context.Background(), "first", nil); err != nil {
+	if _, err := a.Run(context.Background(), "first", nil); err != nil {
 		t.Fatalf("first Run failed: %v", err)
 	}
 	base := a.Conversation()
 
 	shouldPanic = true
-	err := a.Run(context.Background(), "second", nil)
+	_, err := a.Run(context.Background(), "second", nil)
 	var panicErr *ApprovalPanicError
 	if !errors.As(err, &panicErr) {
 		t.Fatalf("expected *ApprovalPanicError, got %T: %v", err, err)
@@ -530,7 +532,7 @@ func TestAgent_Thinking_EnabledPassthrough(t *testing.T) {
 	}
 	a := NewAgent(mock, NewToolRegistry(), cfg)
 
-	if err := a.Run(context.Background(), "hi", nil); err != nil {
+	if _, err := a.Run(context.Background(), "hi", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 	if len(mock.capturedRequests) != 1 {
@@ -553,7 +555,7 @@ func TestAgent_Thinking_AdaptivePassthrough(t *testing.T) {
 		Thinking:  &ThinkingConfig{Type: "adaptive"},
 	})
 
-	if err := a.Run(context.Background(), "hi", nil); err != nil {
+	if _, err := a.Run(context.Background(), "hi", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 	got := mock.capturedRequests[0].Thinking
@@ -570,7 +572,7 @@ func TestAgent_Thinking_DisabledPassthrough(t *testing.T) {
 		Thinking:  &ThinkingConfig{Type: "disabled"},
 	})
 
-	if err := a.Run(context.Background(), "hi", nil); err != nil {
+	if _, err := a.Run(context.Background(), "hi", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 	got := mock.capturedRequests[0].Thinking
@@ -587,7 +589,7 @@ func TestAgent_Thinking_UnrecognizedTypePassthrough(t *testing.T) {
 		Thinking:  &ThinkingConfig{Type: "experimental_x"},
 	})
 
-	if err := a.Run(context.Background(), "hi", nil); err != nil {
+	if _, err := a.Run(context.Background(), "hi", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 	got := mock.capturedRequests[0].Thinking
@@ -605,7 +607,7 @@ func TestAgent_Thinking_DisplaySummarizedPreserved(t *testing.T) {
 		Thinking:  &ThinkingConfig{Type: "enabled", BudgetTokens: ptrInt64Agent(1024), Display: &display},
 	})
 
-	if err := a.Run(context.Background(), "hi", nil); err != nil {
+	if _, err := a.Run(context.Background(), "hi", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 	got := mock.capturedRequests[0].Thinking
@@ -621,7 +623,7 @@ func TestAgent_Thinking_OmittedWhenUnconfigured(t *testing.T) {
 		MaxTokens: 100,
 	})
 
-	if err := a.Run(context.Background(), "hi", nil); err != nil {
+	if _, err := a.Run(context.Background(), "hi", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 	if mock.capturedRequests[0].Thinking != nil {
@@ -654,7 +656,7 @@ func TestAgent_Thinking_MultiTurnPreservation(t *testing.T) {
 		Thinking:  &ThinkingConfig{Type: "enabled", BudgetTokens: ptrInt64Agent(2048)},
 	})
 
-	if err := a.Run(context.Background(), "go", nil); err != nil {
+	if _, err := a.Run(context.Background(), "go", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 	if len(mock.capturedRequests) != 2 {
@@ -705,7 +707,7 @@ func TestAgent_Thinking_TextOnlyTurnPreservesBlock(t *testing.T) {
 		Thinking:  &ThinkingConfig{Type: "enabled", BudgetTokens: ptrInt64Agent(2048)},
 	})
 
-	if err := a.Run(context.Background(), "go", nil); err != nil {
+	if _, err := a.Run(context.Background(), "go", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 	conv := a.Conversation()
@@ -741,7 +743,7 @@ func TestAgent_Thinking_StreamingDeltasSurfaceThroughHandler(t *testing.T) {
 	})
 
 	var observed []Event
-	err := a.Run(context.Background(), "go", func(e Event) {
+	_, err := a.Run(context.Background(), "go", func(e Event) {
 		if e.Type != EventDone {
 			observed = append(observed, e)
 		}
@@ -771,7 +773,7 @@ func TestAgent_Effort_Passthrough(t *testing.T) {
 		Effort:    ptrStringAgent("low"),
 	})
 
-	if err := a.Run(context.Background(), "hi", nil); err != nil {
+	if _, err := a.Run(context.Background(), "hi", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 	got := mock.capturedRequests[0].Effort
@@ -788,7 +790,7 @@ func TestAgent_Effort_ArbitraryString(t *testing.T) {
 		Effort:    ptrStringAgent("custom"),
 	})
 
-	if err := a.Run(context.Background(), "hi", nil); err != nil {
+	if _, err := a.Run(context.Background(), "hi", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 	got := mock.capturedRequests[0].Effort
@@ -804,7 +806,7 @@ func TestAgent_Effort_OmittedWhenUnset(t *testing.T) {
 		MaxTokens: 100,
 	})
 
-	if err := a.Run(context.Background(), "hi", nil); err != nil {
+	if _, err := a.Run(context.Background(), "hi", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 	if mock.capturedRequests[0].Effort != nil {
@@ -821,7 +823,7 @@ func TestAgent_Effort_IndependentOfThinking_Enabled(t *testing.T) {
 		Effort:    ptrStringAgent("high"),
 	})
 
-	if err := a.Run(context.Background(), "hi", nil); err != nil {
+	if _, err := a.Run(context.Background(), "hi", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 	req := mock.capturedRequests[0]
@@ -842,7 +844,7 @@ func TestAgent_Effort_IndependentOfThinking_Disabled(t *testing.T) {
 		Effort:    ptrStringAgent("medium"),
 	})
 
-	if err := a.Run(context.Background(), "hi", nil); err != nil {
+	if _, err := a.Run(context.Background(), "hi", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 	req := mock.capturedRequests[0]
@@ -862,7 +864,7 @@ func TestAgent_Effort_IndependentOfThinking_Unset(t *testing.T) {
 		Effort:    ptrStringAgent("max"),
 	})
 
-	if err := a.Run(context.Background(), "hi", nil); err != nil {
+	if _, err := a.Run(context.Background(), "hi", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 	req := mock.capturedRequests[0]
@@ -890,7 +892,7 @@ func TestAgent_PromptCaching_BreakpointPlacement(t *testing.T) {
 			Model: "claude-sonnet-4-5", MaxTokens: 100, System: "You are helpful.",
 		})
 
-		if err := a.Run(context.Background(), "hi", nil); err != nil {
+		if _, err := a.Run(context.Background(), "hi", nil); err != nil {
 			t.Fatalf("Run failed: %v", err)
 		}
 		req := mock.capturedRequests[0]
@@ -919,7 +921,7 @@ func TestAgent_PromptCaching_BreakpointPlacement(t *testing.T) {
 			Model: "claude-sonnet-4-5", MaxTokens: 100, System: "You are helpful.",
 		})
 
-		if err := a.Run(context.Background(), "hi", nil); err != nil {
+		if _, err := a.Run(context.Background(), "hi", nil); err != nil {
 			t.Fatalf("Run failed: %v", err)
 		}
 		req := mock.capturedRequests[0]
@@ -942,7 +944,7 @@ func TestAgent_PromptCaching_BreakpointPlacement(t *testing.T) {
 			Model: "claude-sonnet-4-5", MaxTokens: 100,
 		})
 
-		if err := a.Run(context.Background(), "hi", nil); err != nil {
+		if _, err := a.Run(context.Background(), "hi", nil); err != nil {
 			t.Fatalf("Run failed: %v", err)
 		}
 		req := mock.capturedRequests[0]
@@ -961,7 +963,7 @@ func TestAgent_PromptCaching_BreakpointPlacement(t *testing.T) {
 			Model: "claude-sonnet-4-5", MaxTokens: 100,
 		})
 
-		if err := a.Run(context.Background(), "hi", nil); err != nil {
+		if _, err := a.Run(context.Background(), "hi", nil); err != nil {
 			t.Fatalf("Run failed: %v", err)
 		}
 		req := mock.capturedRequests[0]
@@ -986,7 +988,7 @@ func TestAgent_PromptCaching_Disabled(t *testing.T) {
 		DisablePromptCaching: true,
 	})
 
-	if err := a.Run(context.Background(), "hi", nil); err != nil {
+	if _, err := a.Run(context.Background(), "hi", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 	req := mock.capturedRequests[0]
@@ -1007,7 +1009,7 @@ func TestAgent_PromptCaching_ConversationBreakpoint(t *testing.T) {
 		})
 
 		// First run: only 1 message (user), no conversation breakpoint.
-		if err := a.Run(context.Background(), "first", nil); err != nil {
+		if _, err := a.Run(context.Background(), "first", nil); err != nil {
 			t.Fatalf("Run 1 failed: %v", err)
 		}
 		req1 := mock.capturedRequests[0]
@@ -1021,7 +1023,7 @@ func TestAgent_PromptCaching_ConversationBreakpoint(t *testing.T) {
 
 		// Second run: 3 messages (user, assistant, user). Second-to-last
 		// (assistant) should carry the breakpoint.
-		if err := a.Run(context.Background(), "second", nil); err != nil {
+		if _, err := a.Run(context.Background(), "second", nil); err != nil {
 			t.Fatalf("Run 2 failed: %v", err)
 		}
 		req2 := mock.capturedRequests[1]
@@ -1041,7 +1043,7 @@ func TestAgent_PromptCaching_ConversationBreakpoint(t *testing.T) {
 			Model: "claude-sonnet-4-5", MaxTokens: 100,
 		})
 
-		if err := a.Run(context.Background(), "hi", nil); err != nil {
+		if _, err := a.Run(context.Background(), "hi", nil); err != nil {
 			t.Fatalf("Run failed: %v", err)
 		}
 		req := mock.capturedRequests[0]
@@ -1067,7 +1069,7 @@ func TestAgent_PromptCaching_ConversationBreakpoint(t *testing.T) {
 			Model: "claude-sonnet-4-5", MaxTokens: 100, System: "You are helpful.",
 		})
 
-		if err := a.Run(context.Background(), "go", nil); err != nil {
+		if _, err := a.Run(context.Background(), "go", nil); err != nil {
 			t.Fatalf("Run failed: %v", err)
 		}
 
@@ -1096,10 +1098,10 @@ func TestAgent_PromptCaching_ConversationBreakpoint(t *testing.T) {
 			Model: "claude-sonnet-4-5", MaxTokens: 100, System: "You are helpful.",
 		})
 
-		if err := a.Run(context.Background(), "first", nil); err != nil {
+		if _, err := a.Run(context.Background(), "first", nil); err != nil {
 			t.Fatalf("Run 1 failed: %v", err)
 		}
-		if err := a.Run(context.Background(), "second", nil); err != nil {
+		if _, err := a.Run(context.Background(), "second", nil); err != nil {
 			t.Fatalf("Run 2 failed: %v", err)
 		}
 
@@ -1127,7 +1129,7 @@ func TestAgent_PromptCaching_LogAttributes(t *testing.T) {
 		Logger: slog.New(h),
 	})
 
-	if err := a.Run(context.Background(), "hi", nil); err != nil {
+	if _, err := a.Run(context.Background(), "hi", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 
@@ -1192,7 +1194,7 @@ func TestAgent_PromptCaching_SpanAttributes(t *testing.T) {
 		Model: "claude-sonnet-4-5", MaxTokens: 100, System: "You are helpful.",
 	})
 
-	if err := a.Run(context.Background(), "hi", nil); err != nil {
+	if _, err := a.Run(context.Background(), "hi", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 	tp.ForceFlush(context.Background())

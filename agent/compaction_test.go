@@ -108,7 +108,7 @@ func TestCompaction_DisabledByDefault(t *testing.T) {
 	}
 	a := NewAgent(mock, registry, Config{Model: "claude-sonnet-4-5", MaxTokens: 100})
 
-	if err := a.Run(context.Background(), "go", nil); err != nil {
+	if _, err := a.Run(context.Background(), "go", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 	if err := a.Compact(context.Background()); err != nil {
@@ -133,7 +133,7 @@ func TestCompaction_ManualCommitAndArchive(t *testing.T) {
 	}
 	a := NewAgent(mock, NewToolRegistry(), Config{Model: "claude-sonnet-4-5", MaxTokens: 100})
 	for _, msg := range []string{"first", "second", "third"} {
-		if err := a.Run(context.Background(), msg, nil); err != nil {
+		if _, err := a.Run(context.Background(), msg, nil); err != nil {
 			t.Fatalf("Run(%q) failed: %v", msg, err)
 		}
 	}
@@ -181,7 +181,7 @@ func TestCompaction_NoArchiveCallback(t *testing.T) {
 	mock := &mockCompleter{responses: []scriptedResponse{{Text: "one"}, {Text: "two"}}}
 	a := NewAgent(mock, NewToolRegistry(), Config{Model: "claude-sonnet-4-5", MaxTokens: 100})
 	for _, msg := range []string{"first", "second"} {
-		if err := a.Run(context.Background(), msg, nil); err != nil {
+		if _, err := a.Run(context.Background(), msg, nil); err != nil {
 			t.Fatalf("Run failed: %v", err)
 		}
 	}
@@ -202,7 +202,7 @@ func TestCompaction_InvalidStrategyOutputRejected(t *testing.T) {
 	mock := &mockCompleter{responses: []scriptedResponse{{Text: "one"}, {Text: "two"}}}
 	a := NewAgent(mock, NewToolRegistry(), Config{Model: "claude-sonnet-4-5", MaxTokens: 100})
 	for _, msg := range []string{"first", "second"} {
-		if err := a.Run(context.Background(), msg, nil); err != nil {
+		if _, err := a.Run(context.Background(), msg, nil); err != nil {
 			t.Fatalf("Run failed: %v", err)
 		}
 	}
@@ -230,7 +230,7 @@ func TestCompaction_ManualCommitsTransientStrategy(t *testing.T) {
 	mock := &mockCompleter{responses: []scriptedResponse{{Text: "one"}, {Text: "two"}}}
 	a := NewAgent(mock, NewToolRegistry(), Config{Model: "claude-sonnet-4-5", MaxTokens: 100})
 	for _, msg := range []string{"first", "second"} {
-		if err := a.Run(context.Background(), msg, nil); err != nil {
+		if _, err := a.Run(context.Background(), msg, nil); err != nil {
 			t.Fatalf("Run failed: %v", err)
 		}
 	}
@@ -266,13 +266,13 @@ func TestCompaction_ProactiveThreshold(t *testing.T) {
 	strategy := &testStrategy{committed: true, cut: 2}
 	a.SetCompaction(CompactionConfig{Strategy: strategy, TokenThreshold: 100})
 
-	if err := a.Run(context.Background(), "first", nil); err != nil {
+	if _, err := a.Run(context.Background(), "first", nil); err != nil {
 		t.Fatalf("first Run failed: %v", err)
 	}
 	if strategy.calls != 0 {
 		t.Fatalf("strategy fired below threshold: %d calls", strategy.calls)
 	}
-	if err := a.Run(context.Background(), "second", nil); err != nil {
+	if _, err := a.Run(context.Background(), "second", nil); err != nil {
 		t.Fatalf("second Run failed: %v", err)
 	}
 	// 50 < 100: second run's call goes out uncompacted; it reports 150
@@ -280,7 +280,7 @@ func TestCompaction_ProactiveThreshold(t *testing.T) {
 	if strategy.calls != 0 {
 		t.Fatalf("strategy fired before usage crossed threshold: %d calls", strategy.calls)
 	}
-	if err := a.Run(context.Background(), "third", nil); err != nil {
+	if _, err := a.Run(context.Background(), "third", nil); err != nil {
 		t.Fatalf("third Run failed: %v", err)
 	}
 	if strategy.calls != 1 {
@@ -323,10 +323,10 @@ func TestCompaction_ProactiveTransient(t *testing.T) {
 		Archive:           func([]anthropic.MessageParam) { archived = true },
 	})
 
-	if err := a.Run(context.Background(), "first", nil); err != nil {
+	if _, err := a.Run(context.Background(), "first", nil); err != nil {
 		t.Fatalf("first Run failed: %v", err)
 	}
-	if err := a.Run(context.Background(), "second", nil); err != nil {
+	if _, err := a.Run(context.Background(), "second", nil); err != nil {
 		t.Fatalf("second Run failed: %v", err)
 	}
 	if strategy.calls != 1 {
@@ -365,7 +365,7 @@ func TestCompaction_ReactiveRetry(t *testing.T) {
 	strategy := &testStrategy{committed: true, cut: 2}
 	a.SetCompaction(CompactionConfig{Strategy: strategy})
 
-	if err := a.Run(context.Background(), "new question", nil); err != nil {
+	if _, err := a.Run(context.Background(), "new question", nil); err != nil {
 		t.Fatalf("Run failed despite reactive compaction: %v", err)
 	}
 	if strategy.calls != 1 {
@@ -406,7 +406,7 @@ func TestCompaction_ReactiveStillOverflows(t *testing.T) {
 	strategy := &testStrategy{committed: true, cut: 2}
 	a.SetCompaction(CompactionConfig{Strategy: strategy})
 
-	err := a.Run(context.Background(), "new question", nil)
+	_, err := a.Run(context.Background(), "new question", nil)
 	if err == nil {
 		t.Fatal("expected overflow error to surface")
 	}
@@ -429,7 +429,7 @@ func TestCompaction_ReactiveNoStrategy(t *testing.T) {
 	completer := &overflowNCompleter{inner: mockCompleter{}, failCalls: 99}
 	a := NewAgent(completer, NewToolRegistry(), Config{Model: "claude-sonnet-4-5", MaxTokens: 100})
 
-	err := a.Run(context.Background(), "question", nil)
+	_, err := a.Run(context.Background(), "question", nil)
 	if err == nil {
 		t.Fatal("expected overflow error to surface")
 	}
@@ -447,7 +447,7 @@ func TestCompaction_ReactiveNoStrategy(t *testing.T) {
 func TestCompaction_StrategyUsageCounted(t *testing.T) {
 	mock := &mockCompleter{responses: []scriptedResponse{{Text: "one", InputTokens: 40, OutputTokens: 10}}}
 	a := NewAgent(mock, NewToolRegistry(), Config{Model: "claude-sonnet-4-5", MaxTokens: 100})
-	if err := a.Run(context.Background(), "first", nil); err != nil {
+	if _, err := a.Run(context.Background(), "first", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 

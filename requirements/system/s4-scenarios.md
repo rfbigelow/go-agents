@@ -27,6 +27,11 @@ registered.
   strategy is configured, the Agent returns the error to the consumer without
   appending the new message to history. The consumer can then apply its own
   conversation management strategy (clear, compaction) and retry.
+- **Response cut off or refused:** The model stops before finishing its answer
+  (e.g., it reaches max tokens, or refuses). `run` succeeds, and its result
+  reports that the response is incomplete and why (S2.2). The consumer decides
+  what to do, such as marking the text as cut off or asking the model to
+  continue.
 
 **Error cases:**
 
@@ -102,6 +107,9 @@ registered.
   operation. The first invocation returns a session handle with its result; the
   parent steers the sub-agent by calling the tool again with that handle, which
   resumes the same live instance with its history intact (S2.11).
+- **Sub-agent response cut off:** The sub-agent reaches a token limit. The
+  parent receives the partial text with a note that it was cut off, and, for a
+  multi-turn sub-agent, the session handle it needs to ask for the rest (S2.11).
 - **Forwarded sub-agent stream:** A sub-agent is configured to forward its
   events to the parent's stream; the application renders them tagged with the
   sub-agent's name and depth, distinct from top-level output (S2.11, S2.3).
@@ -112,6 +120,8 @@ registered.
   iterations, etc.). The error is converted to an error tool result for the
   parent agent. The parent's agent loop continues — the parent can
   react to the failure.
+- **Sub-agent refuses:** The sub-agent's run succeeds, but its response is a
+  refusal. The parent receives an error tool result that says so (S2.11).
 - **Sub-agent tool panics:** The parent agent recovers the panic (same as
   S4.2), converts it to an error tool result, and continues.
 - **Sub-agent attempts to nest:** A sub-agent's tool attempts to spawn another

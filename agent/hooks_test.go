@@ -26,7 +26,7 @@ func TestPreLLMCall_Continue(t *testing.T) {
 		}),
 	})
 
-	if err := a.Run(context.Background(), "hi", nil); err != nil {
+	if _, err := a.Run(context.Background(), "hi", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 
@@ -62,7 +62,7 @@ func TestPreLLMCall_Modify(t *testing.T) {
 		}),
 	})
 
-	if err := a.Run(context.Background(), "hi", nil); err != nil {
+	if _, err := a.Run(context.Background(), "hi", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 
@@ -95,7 +95,7 @@ func TestPreLLMCall_Substitute_TextOnly(t *testing.T) {
 		}),
 	})
 
-	if err := a.Run(context.Background(), "hi", nil); err != nil {
+	if _, err := a.Run(context.Background(), "hi", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 
@@ -150,7 +150,7 @@ func TestPreLLMCall_Substitute_ToolUse(t *testing.T) {
 		}),
 	})
 
-	if err := a.Run(context.Background(), "go", nil); err != nil {
+	if _, err := a.Run(context.Background(), "go", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 
@@ -173,7 +173,7 @@ func TestPreLLMCall_Abort(t *testing.T) {
 		}),
 	})
 
-	err := a.Run(context.Background(), "hi", nil)
+	_, err := a.Run(context.Background(), "hi", nil)
 	if err == nil {
 		t.Fatal("expected Run to return an error")
 	}
@@ -227,7 +227,7 @@ func TestPreLLMCall_Abort_MidLoopRollsBackEntireRun(t *testing.T) {
 		}),
 	})
 
-	err := a.Run(context.Background(), "go", nil)
+	_, err := a.Run(context.Background(), "go", nil)
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -271,7 +271,7 @@ func TestPreToolUse_Continue(t *testing.T) {
 		}),
 	})
 
-	if err := a.Run(context.Background(), "go", nil); err != nil {
+	if _, err := a.Run(context.Background(), "go", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 
@@ -309,7 +309,7 @@ func TestPreToolUse_Modify(t *testing.T) {
 		}),
 	})
 
-	if err := a.Run(context.Background(), "go", nil); err != nil {
+	if _, err := a.Run(context.Background(), "go", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 
@@ -353,7 +353,7 @@ func TestPreToolUse_Substitute_BypassesHITL(t *testing.T) {
 		}),
 	})
 
-	if err := a.Run(context.Background(), "go", nil); err != nil {
+	if _, err := a.Run(context.Background(), "go", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 
@@ -409,7 +409,7 @@ func TestPreToolUse_Abort_BypassesHITL(t *testing.T) {
 		}),
 	})
 
-	err := a.Run(context.Background(), "go", nil)
+	_, err := a.Run(context.Background(), "go", nil)
 	if err == nil {
 		t.Fatal("expected Run to return an error")
 	}
@@ -464,7 +464,7 @@ func TestPreToolUse_HITLOrdering_ContinueRunsApproval(t *testing.T) {
 		}),
 	})
 
-	if err := a.Run(context.Background(), "go", nil); err != nil {
+	if _, err := a.Run(context.Background(), "go", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 
@@ -506,7 +506,7 @@ func TestPostToolUse_Continue(t *testing.T) {
 		}),
 	})
 
-	if err := a.Run(context.Background(), "go", nil); err != nil {
+	if _, err := a.Run(context.Background(), "go", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 
@@ -548,7 +548,7 @@ func TestPostToolUse_Modify(t *testing.T) {
 		}),
 	})
 
-	if err := a.Run(context.Background(), "go", nil); err != nil {
+	if _, err := a.Run(context.Background(), "go", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 
@@ -585,7 +585,7 @@ func TestPostToolUse_Abort(t *testing.T) {
 		}),
 	})
 
-	err := a.Run(context.Background(), "go", nil)
+	_, err := a.Run(context.Background(), "go", nil)
 	if err == nil {
 		t.Fatal("expected Run to return an error")
 	}
@@ -639,7 +639,7 @@ func TestPostToolUse_SynthesizedFlagSet(t *testing.T) {
 		}),
 	})
 
-	if err := a.Run(context.Background(), "go", nil); err != nil {
+	if _, err := a.Run(context.Background(), "go", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 
@@ -709,7 +709,7 @@ func TestPostToolUse_SynthesizedStickyAcrossModify(t *testing.T) {
 		}),
 	})
 
-	if err := a.Run(context.Background(), "go", nil); err != nil {
+	if _, err := a.Run(context.Background(), "go", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 
@@ -865,7 +865,7 @@ func TestHook_HandlerError_AllThreePoints(t *testing.T) {
 			installFailingHook(&bundle, kind, handlerErr, nil)
 			a.SetHooks(bundle)
 
-			err := a.Run(context.Background(), "go", nil)
+			_, err := a.Run(context.Background(), "go", nil)
 			if err == nil {
 				t.Fatal("expected error")
 			}
@@ -920,7 +920,7 @@ func TestHook_Panic_AllThreePoints(t *testing.T) {
 			installFailingHook(&bundle, kind, nil, "gone wild")
 			a.SetHooks(bundle)
 
-			err := a.Run(context.Background(), "go", nil)
+			_, err := a.Run(context.Background(), "go", nil)
 			if err == nil {
 				t.Fatal("expected error")
 			}
@@ -984,7 +984,7 @@ func TestSetHooks_ReplaceBetweenRuns(t *testing.T) {
 	a := NewAgent(mock, NewToolRegistry(), Config{Model: "claude-sonnet-4-5", MaxTokens: 100})
 
 	// Run 1: no hooks.
-	if err := a.Run(context.Background(), "first", nil); err != nil {
+	if _, err := a.Run(context.Background(), "first", nil); err != nil {
 		t.Fatalf("Run 1 failed: %v", err)
 	}
 
@@ -996,7 +996,7 @@ func TestSetHooks_ReplaceBetweenRuns(t *testing.T) {
 			return PreLLMCallContinue{}, nil
 		}),
 	})
-	if err := a.Run(context.Background(), "second", nil); err != nil {
+	if _, err := a.Run(context.Background(), "second", nil); err != nil {
 		t.Fatalf("Run 2 failed: %v", err)
 	}
 	if !fired {
@@ -1016,7 +1016,7 @@ func TestSetHooks_EmptyBundleDisablesHooks(t *testing.T) {
 		}),
 	})
 
-	if err := a.Run(context.Background(), "first", nil); err != nil {
+	if _, err := a.Run(context.Background(), "first", nil); err != nil {
 		t.Fatalf("Run 1 failed: %v", err)
 	}
 	if fireCount != 1 {
@@ -1025,7 +1025,7 @@ func TestSetHooks_EmptyBundleDisablesHooks(t *testing.T) {
 
 	// Clear the bundle — subsequent runs must not fire the hook.
 	a.SetHooks(HookBundle{})
-	if err := a.Run(context.Background(), "second", nil); err != nil {
+	if _, err := a.Run(context.Background(), "second", nil); err != nil {
 		t.Fatalf("Run 2 failed: %v", err)
 	}
 	if fireCount != 1 {

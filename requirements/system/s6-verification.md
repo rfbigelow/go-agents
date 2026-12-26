@@ -80,6 +80,30 @@ contained only tool calls is committed as placeholder text. A following `run`
 sends no unanswered `tool_use`, and `messages` is accepted by
 `new_agent_with_history`. A warning is logged.
 
+### S6.41: Run Result
+
+**Verifies:** S2.2, S4.1 (response cut off or refused)
+**Method:** Test with mocked API responses for each stop reason, an
+unrecognized one, and a hook-substituted message with none. Include a run with
+a tool-call turn before its final response, and runs that fail.
+**Pass condition:** `run` returns no error for any final response. The result
+carries the stop reason, the stop details of a refusal, and the text of the
+final response only. It reports end_turn, stop_sequence and no stop reason as
+complete, and all others as incomplete. A run that returns an error returns an
+empty result. After an incomplete response, a following `run` succeeds.
+
+### S6.42: Incomplete Sub-Agent Response
+
+**Verifies:** S2.11, S4.3 (sub-agent response cut off, sub-agent refuses)
+**Method:** Test one-shot and multi-turn sub-agents with mocked API responses
+that stop at a token limit, refuse, or stop for an unrecognized reason.
+**Pass condition:** At a token limit, the parent receives a successful tool
+result with the partial text and a note that it was cut off. In the multi-turn
+case it ends with the session handle, and a call with that handle resumes the
+same instance. For the other reasons, the parent receives an error tool result
+that names the stop reason, with the category and explanation of a refusal. The
+parent's agent loop continues.
+
 ### S6.8: API Error Propagation
 
 **Verifies:** S2.2, S2.7, S4.1 (API error)
@@ -562,7 +586,7 @@ log entries.
 | Requirement | Verified by |
 |-------------|-------------|
 | S2.1 | S6.1, S6.15 |
-| S2.2 | S6.1, S6.3, S6.4, S6.8, S6.15, S6.40 |
+| S2.2 | S6.1, S6.3, S6.4, S6.8, S6.15, S6.40, S6.41 |
 | S2.3 | S6.1, S6.15, S6.35 |
 | S2.4 | S6.2, S6.21, S6.15, S6.23 |
 | S2.5 | S6.2, S6.5, S6.6, S6.7, S6.18, S6.19, S6.20, S6.15, S6.23 |
@@ -571,7 +595,7 @@ log entries.
 | S2.8 | S6.18, S6.19, S6.20, S6.21, S6.22, S6.23, S6.28, S6.34, S6.39 |
 | S2.9 | S6.25 |
 | S2.10 | S6.27, S6.28, S6.29, S6.30, S6.31 |
-| S2.11 | S6.10, S6.11, S6.12, S6.33, S6.34, S6.35, S6.39 |
+| S2.11 | S6.10, S6.11, S6.12, S6.33, S6.34, S6.35, S6.39, S6.42 |
 | S2.12 | S6.16, S6.14 |
 | S2.13 | S6.17 |
 | S2.15 | S6.24 |
