@@ -233,13 +233,45 @@ func TestSubAgent_MultiTurn_LaterFailureKeepsSession(t *testing.T) {
 	}
 }
 
-// S6.42: a refusal carries no handle, and the session it leaves is discarded
-// even though it holds a completed tool turn.
-func TestSubAgent_MultiTurn_RefusalDiscardsSession(t *testing.T) {
+// S6.42: a refusal after a completed tool turn carries the handle, and the
+// resumed session holds that turn but not the refused response.
+func TestSubAgent_MultiTurn_ResumesAfterRefusal(t *testing.T) {
 	var toolRuns int
 	tool, child := newFailingSession(t, &toolRuns,
 		callTool("t1"),
-		respond(scriptedResponse{StopReason: anthropic.StopReasonRefusal}),
+		respond(scriptedResponse{Text: "I ca", StopReason: anthropic.StopReasonRefusal}),
+		respond(scriptedResponse{Text: "finished"}),
+	)
+	_, err := callSubAgent(t, tool, `{"prompt":"go"}`, nil, approveAll)
+	if err == nil || !strings.Contains(err.Error(), "refusal") {
+		t.Fatalf("err = %v, want a refusal", err)
+	}
+	id := parseSessionID(t, err.Error())
+	if id == "" {
+		t.Fatalf("error %q carries no handle", err)
+	}
+	if _, err := callSubAgent(t, tool, `{"prompt":"go on","session_id":"`+id+`"}`, nil, approveAll); err != nil {
+		t.Fatalf("Execute 2: %v", err)
+	}
+	if toolRuns != 1 {
+		t.Errorf("sub-agent tool ran %d times, want 1", toolRuns)
+	}
+	req := child.requests()[2].Messages
+	if len(req) != 3 {
+		t.Fatalf("resumed request has %d messages, want 3", len(req))
+	}
+	assertAlternates(t, req)
+	if got := messagesJSON(t, req); strings.Contains(got, "I ca") {
+		t.Errorf("resumed request holds the refused response: %s", got)
+	}
+}
+
+// S6.42: a session whose first turn is refused holds nothing to resume, so it
+// is discarded.
+func TestSubAgent_MultiTurn_RefusedFirstTurnDiscardsSession(t *testing.T) {
+	var toolRuns int
+	tool, child := newFailingSession(t, &toolRuns,
+		respond(scriptedResponse{Text: "I ca", StopReason: anthropic.StopReasonRefusal}),
 		respond(scriptedResponse{Text: "fresh"}),
 	)
 	_, err := callSubAgent(t, tool, `{"prompt":"go"}`, nil, approveAll)
@@ -252,8 +284,8 @@ func TestSubAgent_MultiTurn_RefusalDiscardsSession(t *testing.T) {
 	if _, err := callSubAgent(t, tool, `{"prompt":"go","session_id":"s1"}`, nil, approveAll); err != nil {
 		t.Fatalf("Execute 2: %v", err)
 	}
-	if n := len(child.requests()[2].Messages); n != 1 {
-		t.Errorf("request has %d messages, want 1: the session was not discarded", n)
+	if n := len(child.requests()[1].Messages); n != 1 {
+		t.Errorf("request has %d messages, want 1", n)
 	}
 }
 

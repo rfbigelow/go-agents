@@ -31,7 +31,8 @@ registered.
   (e.g., it reaches max tokens, or refuses). `run` succeeds, and its result
   reports that the response is incomplete and why (S2.2). The consumer decides
   what to do, such as marking the text as cut off or asking the model to
-  continue.
+  continue. After a refusal, conversation history is as it was before the run, so
+  the consumer can send a rephrased or different message.
 
 **Error cases:**
 
@@ -74,6 +75,11 @@ registered.
 - **Resuming with a new message:** After a failed run, the consumer calls `run`
   with a new message instead (e.g., "stop there and summarize"). The model
   receives the pending tool results followed by that message (S2.6).
+- **Refusal after a tool turn:** The model refuses after tools have run. `run`
+  succeeds and its result reports the refusal. The completed tool turns stay in
+  conversation state and the refused response does not (S2.2). The consumer can
+  call `run` with a new message. If the model keeps refusing, the consumer can
+  create an Agent from the history it had before the run (S2.15).
 
 **Error cases:**
 
@@ -135,8 +141,8 @@ registered.
   that handle and a new prompt, and the sub-agent goes on from its completed
   turns instead of repeating them (S2.11).
 - **Sub-agent refuses:** The sub-agent's run succeeds, but its response is a
-  refusal. The parent receives an error tool result that says so, without a
-  session handle (S2.11).
+  refusal. The parent receives an error tool result that says so. For a multi-turn
+  sub-agent with completed turns, it ends with the session handle (S2.11).
 - **Sub-agent tool panics:** The parent agent recovers the panic (same as
   S4.2), converts it to an error tool result, and continues.
 - **Sub-agent attempts to nest:** A sub-agent's tool attempts to spawn another

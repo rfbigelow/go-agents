@@ -273,6 +273,7 @@ func TestSubAgent_IncompleteResponse(t *testing.T) {
 				}
 
 				want := tt.want
+				// A refused first turn leaves nothing to resume.
 				if multiTurn && tt.response.StopReason != anthropic.StopReasonRefusal {
 					want += "\n\nsessionId: s1"
 				}

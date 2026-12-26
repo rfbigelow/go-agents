@@ -32,7 +32,7 @@ func TestAgent_ToolCallNotRun(t *testing.T) {
 			response: scriptedResponse{
 				Text:       "Working on it.",
 				ToolCalls:  []scriptedToolCall{call, {ID: "t2", Name: "echo", Input: json.RawMessage(`{}`)}},
-				StopReason: anthropic.StopReasonRefusal,
+				StopReason: anthropic.StopReasonPauseTurn,
 			},
 			want: []string{"text:Working on it."},
 		},

@@ -53,7 +53,16 @@ The result also reports whether the response is complete. A response is
 complete when its stop reason is end_turn or stop_sequence, or when it has none
 (e.g., a message substituted by a hook, S2.10). Any other stop reason,
 including one the library does not recognize, makes it incomplete. The response
-is committed to history either way (S2.6), and the Agent can be run again.
+is committed to history either way (S2.6), except for a refusal, and the Agent
+can be run again.
+
+A refused run succeeds, but history keeps only what it would keep if the run had
+failed in the refused turn (see below). The model would probably refuse later
+requests that still carried that turn. The refused response is available only
+from the run result and the event stream, and a warning is logged. Completed tool
+turns stay, because they record work that was done, although they may contain what
+the model declined. In that case the application can go back to an earlier history
+(S2.15).
 
 An error from `run` means that no final response was reached (e.g., API error,
 hook abort, maximum iterations). The run result is then empty.
@@ -191,8 +200,8 @@ produced during the agent loop — assistant responses, tool-use
 requests, tool results — in protocol-correct order. If the loop involves
 multiple turns (tool use), all intermediate messages are included. When history
 ends with pending tool results, the user message joins them in one message (S2.6).
-The table shows successful runs; S2.2 defines what a failed run keeps. The `usage`
-query returns a TOKEN_USAGE record carrying the conversation's cumulative
+The table shows successful runs; S2.2 defines what a failed or refused run keeps.
+The `usage` query returns a TOKEN_USAGE record carrying the conversation's cumulative
 totals and the most recent run's usage; `+` in the usage column above denotes
 adding to the cumulative totals and recording the increment as the last-run
 component (S2.20).
@@ -495,11 +504,11 @@ it.
   invoking the sub-agent with the handle and a new prompt, which follows any
   pending tool results (S2.6). If the session holds no completed turn there is
   nothing to resume, and the error carries no handle.
-- A refusal carries no handle, whatever the session holds. The refused turn stays
-  in the session, so the model would probably refuse again.
+  This applies to a refusal too: the refused turn is not kept in the session
+  (S2.2), so only earlier turns count.
 - A session created by an invocation that does not return its handle is
-  discarded, because the parent cannot reach it. This includes a refusal, and a
-  panic of the shared approval callback, which ends the parent's run (S2.8).
+  discarded, because the parent cannot reach it. This includes a panic of the
+  shared approval callback, which ends the parent's run (S2.8).
 - Each sub-agent produces its own response stream, separate from the parent's
   stream and from other sub-agents' streams, so that concurrent output can be
   rendered independently. By default a sub-agent's stream is isolated — its
@@ -890,15 +899,15 @@ time when a session is resumed from prior history.
   blocks that were not run (S2.2), those blocks are removed before the
   response is committed and a warning is logged. Its other content, including
   thinking, is kept; if nothing else remains, a short placeholder text takes
-  its place. Lists returned by `messages` between runs therefore always satisfy
+  its place. A refused response is not committed at all (S2.2). Lists returned by `messages` between runs therefore always satisfy
   the five S2.15 resumption invariants without read-side cleanup.
-- After a failed run (S2.2), history can end with a user message that contains only
-  `tool_result` blocks. These are *pending tool results*: the tools have run, but
-  the model has not yet responded to them.
+- After a failed or refused run (S2.2), history can end with a user message that
+  contains only `tool_result` blocks. These are *pending tool results*: the tools
+  have run, but the model has not yet responded to them.
 - When `run` is called with pending tool results, the user's text is added to the
   same message, after the `tool_result` blocks. This preserves alternation and the
-  order the API requires. If the run fails before it completes a turn, the text is
-  removed and the results are pending again.
+  order the API requires. If the run fails or is refused before it completes a
+  turn, the text is removed and the results are pending again.
 **Relates to:** S1.4 (Conversation State), S2.15 (Conversation Resumption),
 S2.18 (Conversation Compaction), S2.22 (Continuing a Run), E3.5 (Consumer
 Resource Control).
@@ -988,6 +997,9 @@ reloaded (S2.15).
   to it, including streaming, hooks, compaction triggers, usage, tracing, logging
   and what a failure keeps (S2.2). It starts with a full iteration limit.
 - Tools whose results are pending are not run again.
+- After a refusal that follows a tool turn, `continue` sends the refused request
+  again, and the model will usually refuse it again. A new message with `run` is
+  more likely to help.
 - The library never continues on its own. Whether and when to retry is the
   application's decision.
 **Relates to:** S2.2 (Agent Loop Execution), S2.6 (Conversation State Management),
@@ -1090,9 +1102,9 @@ threshold); token usage (S2.20); the API's context-window overflow error.
   within the context window proactively. The conversation-size signal is the
   input-side token count (input plus cache creation plus cache read) of the most
   recent LLM call as reported through S2.20 — the cost of sending the
-  conversation last time — excluding a summarizing strategy's own call. The
-  threshold may be expressed relative to the model's context window or as an
-  absolute token count; with no threshold set, no proactive compaction occurs.
+  conversation last time — excluding a summarizing strategy's own call and a
+  refused call, whose turn is not kept (S2.2). The threshold may be expressed
+  relative to the model's context window or as an absolute token count; with no threshold set, no proactive compaction occurs.
 - **Reactive (on overflow).** When an LLM call fails because the request exceeds
   the model's context window (the overflow case of S4.1) and a strategy is
   configured, the library applies the strategy and retries the call once. If the
