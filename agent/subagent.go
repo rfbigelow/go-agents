@@ -214,14 +214,7 @@ func subAgentResultText(name string, res RunResult) (string, error) {
 		}
 		return res.Text + "\n\n" + note, nil
 	}
-	msg := fmt.Sprintf("sub-agent %q did not complete its response: stop reason %s", name, res.StopReason)
-	if c := res.StopDetails.Category; c != "" {
-		msg += fmt.Sprintf(" (category: %s)", c)
-	}
-	if e := res.StopDetails.Explanation; e != "" {
-		msg += ": " + e
-	}
-	return "", errors.New(msg)
+	return "", fmt.Errorf("sub-agent %q did not complete its response: %s", name, res.stopDescription())
 }
 
 // NewSubAgentTool compiles a SubAgentDefinition into a Tool (S2.11, S3.5). The

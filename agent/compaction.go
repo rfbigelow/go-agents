@@ -44,7 +44,8 @@ type CompactionResult struct {
 // compaction made stale (S2.18), so strategies need not handle them.
 type CompactionStrategy interface {
 	// Compact proposes a compaction of req.History. Returning a zero
-	// Cut means no compaction is warranted.
+	// Cut means no compaction is warranted. An error during a proactive
+	// compaction fails the run, unless it wraps ErrNoSummary (S2.19).
 	Compact(ctx context.Context, req CompactionRequest) (CompactionResult, error)
 	// Committed reports whether the strategy's output must be committed
 	// to the conversation history (S2.18). Non-deterministic or
@@ -125,6 +126,8 @@ func (a *Agent) Compaction() CompactionConfig {
 // transiently: the committed history is mutated and the replaced
 // prefix is delivered to the archival callback. A summarizing
 // strategy's own LLM call counts toward cumulative usage (S2.20).
+// If Compact returns an error, the history is unchanged; errors.Is with
+// ErrNoSummary tells whether the model failed to give a complete summary.
 func (a *Agent) Compact(ctx context.Context) error {
 	if !a.compaction.enabled() {
 		return nil

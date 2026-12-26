@@ -890,17 +890,18 @@ time when a session is resumed from prior history.
   equivalent to the original. Applications use this round-trip to persist
   and resume conversations using only previous types from the Anthropic Go
   SDK (E2.2), with no library-defined wrapper format.
-- Committed conversation state never contains a turn with unresolved
-  `tool_use` blocks. Tool implementation panics are recovered and
-  converted to error `tool_result` blocks (S2.5), so their turns complete
-  normally. Approval-callback panics (S2.8) are not recovered, but the
-  partial turn is rolled back so committed state matches the last
-  completed turn. When a response ends the run while containing `tool_use`
-  blocks that were not run (S2.2), those blocks are removed before the
-  response is committed and a warning is logged. Its other content, including
-  thinking, is kept; if nothing else remains, a short placeholder text takes
-  its place. A refused response is not committed at all (S2.2). Lists returned by `messages` between runs therefore always satisfy
-  the five S2.15 resumption invariants without read-side cleanup.
+- Committed conversation state never contains a turn with unresolved `tool_use`
+  blocks. Tool implementation panics are recovered and converted to error
+  `tool_result` blocks (S2.5), so their turns complete normally.
+  Approval-callback panics (S2.8) are not recovered, but the partial turn is
+  rolled back so committed state matches the last completed turn. When a
+  response ends the run while containing `tool_use` blocks that were not run
+  (S2.2), those blocks are removed before the response is committed and a
+  warning is logged. Its other content, including thinking, is kept; if nothing
+  else remains, a short placeholder text takes its place. A refused response is
+  not committed at all (S2.2). Lists returned by `messages` between runs
+  therefore always satisfy the five S2.15 resumption invariants without
+  read-side cleanup.
 - After a failed or refused run (S2.2), history can end with a user message that
   contains only `tool_result` blocks. These are *pending tool results*: the tools
   have run, but the model has not yet responded to them.
@@ -1104,14 +1105,19 @@ threshold); token usage (S2.20); the API's context-window overflow error.
   recent LLM call as reported through S2.20 — the cost of sending the
   conversation last time — excluding a summarizing strategy's own call and a
   refused call, whose turn is not kept (S2.2). The threshold may be expressed
-  relative to the model's context window or as an absolute token count; with no threshold set, no proactive compaction occurs.
+  relative to the model's context window or as an absolute token count; with no
+  threshold set, no proactive compaction occurs. If the strategy reports that it
+  got no complete summary (S2.21), the library logs a warning and sends the full
+  history, which may still fit. It does not try proactive compaction again in that
+  run, because the history to summarize stays the same. Any other strategy error
+  fails the run (S2.2).
 - **Reactive (on overflow).** When an LLM call fails because the request exceeds
   the model's context window (the overflow case of S4.1) and a strategy is
   configured, the library applies the strategy and retries the call once. If the
-  request still overflows after one compaction, or if no strategy is configured,
-  the library returns the error to the consumer without appending the offending
-  message (S4.1). Reactive compaction is a fallback; the proactive trigger is the
-  primary mechanism.
+  request still overflows after one compaction, if the compaction fails, or if
+  no strategy is configured, the library returns the error to the consumer
+  without appending the offending message (S4.1). Reactive compaction is a
+  fallback; the proactive trigger is the primary mechanism.
 
 **Relates to:** S2.18 (Conversation Compaction), S2.20 (Token Usage Reporting),
 S4.1 (Simple Conversation scenario), E3.5 (Consumer Resource Control).
@@ -1165,6 +1171,12 @@ Completer (S2.14) and model.
   window of turns. It invokes the Agent's Completer (S2.14) to produce the
   summary, so it is non-deterministic and is always committed (S2.18). The
   summary message and the retained window together satisfy the S2.15 invariants.
+- **Only a complete summary replaces history.** If the summary response is not
+  complete by the rule of S2.2 (e.g., it was refused or cut off by a token limit),
+  or has no text, the strategy returns an identifiable error that gives the
+  reason, and history is unchanged. A custom strategy can return the same error.
+  The strategy's output limit is configurable; its default leaves room for
+  thinking, which counts toward it.
 - **Sliding-window truncation.** Drops the oldest turns, cutting only on safe
   boundaries (S2.18), keeping a fixed recent window. It is deterministic, makes
   no LLM call, and may run transiently (S2.18) when its window advances in

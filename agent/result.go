@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
@@ -35,6 +36,19 @@ func (r RunResult) Complete() bool {
 		return true
 	}
 	return false
+}
+
+// stopDescription names the stop reason and, for a refusal, its category and
+// explanation when the API gives them.
+func (r RunResult) stopDescription() string {
+	s := "stop reason " + string(r.StopReason)
+	if c := r.StopDetails.Category; c != "" {
+		s += fmt.Sprintf(" (category: %s)", c)
+	}
+	if e := r.StopDetails.Explanation; e != "" {
+		s += ": " + e
+	}
+	return s
 }
 
 // newRunResult builds the result of a run that ended with response.

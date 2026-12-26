@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -9,8 +10,17 @@ import (
 )
 
 // defaultSummaryMaxTokens caps the hybrid strategy's summary call when
-// HybridSummarizationStrategy.SummaryMaxTokens is zero.
-const defaultSummaryMaxTokens = 1024
+// HybridSummarizationStrategy.SummaryMaxTokens is zero. The cap covers
+// thinking too, which many models do by default, and a summary that reaches
+// it is rejected, so it is well above the length of a typical summary.
+const defaultSummaryMaxTokens = 8192
+
+// ErrNoSummary reports that the model did not produce a complete summary
+// (S2.21): it refused, was cut off, or returned no text. Compact returns an
+// error that wraps it, and the history is unchanged. Proactive compaction
+// instead goes on with the full history (S2.19). A custom summarizing
+// strategy can return it to get the same treatment.
+var ErrNoSummary = errors.New("no complete summary")
 
 // defaultSummaryPrompt instructs the summarization call when
 // HybridSummarizationStrategy.Prompt is empty.
@@ -82,8 +92,10 @@ type HybridSummarizationStrategy struct {
 	// strategy (it never proposes a cut).
 	KeepTurns int
 
-	// SummaryMaxTokens caps the summary generation call. Zero means
-	// defaultSummaryMaxTokens.
+	// SummaryMaxTokens caps the summary generation call, including any
+	// thinking. A summary that reaches the cap is rejected with
+	// ErrNoSummary, so use Prompt to ask for a shorter one. Zero means
+	// 8192.
 	SummaryMaxTokens int64
 
 	// Prompt overrides the default summarization instruction.
@@ -133,7 +145,9 @@ func (s *HybridSummarizationStrategy) Compact(ctx context.Context, req Compactio
 // summarize generates the summary via the Agent's Completer (S2.14).
 // The prefix is flattened into a plain-text transcript inside a single
 // user message, so the summary call is always protocol-valid
-// regardless of where the cut landed relative to tool-use turns.
+// regardless of where the cut landed relative to tool-use turns. The
+// summary replaces history, so an incomplete one is an error that wraps
+// ErrNoSummary.
 func (s *HybridSummarizationStrategy) summarize(ctx context.Context, req CompactionRequest, prefix []anthropic.MessageParam) (string, anthropic.Usage, error) {
 	if req.Completer == nil {
 		return "", anthropic.Usage{}, fmt.Errorf("hybrid summarization requires a Completer")
@@ -171,16 +185,14 @@ func (s *HybridSummarizationStrategy) summarize(ctx context.Context, req Compact
 	}
 	msg := stream.Message()
 
-	var sb strings.Builder
-	for _, block := range msg.Content {
-		if block.Type == "text" {
-			sb.WriteString(block.Text)
-		}
+	res := newRunResult(msg)
+	if !res.Complete() {
+		return "", msg.Usage, fmt.Errorf("%w: %s", ErrNoSummary, res.stopDescription())
 	}
-	if sb.Len() == 0 {
-		return "", msg.Usage, fmt.Errorf("summary call returned no text")
+	if res.Text == "" {
+		return "", msg.Usage, fmt.Errorf("%w: the response has no text", ErrNoSummary)
 	}
-	return sb.String(), msg.Usage, nil
+	return res.Text, msg.Usage, nil
 }
 
 // turnStarts returns the indices of messages that begin a fresh turn:

@@ -207,6 +207,9 @@ func (a *Agent) run(ctx context.Context, addInput func([]anthropic.MessageParam)
 
 	// Only messages from before the run are ever compacted (S2.19).
 	startLen := a.conversation.Len()
+	// noSummary is set when proactive compaction got no summary of those
+	// messages. They don't change during the run, so it isn't tried again.
+	noSummary := false
 
 	// commitTurn adds a completed turn to the conversation, along with the
 	// run's input if this is its first.
@@ -245,13 +248,22 @@ func (a *Agent) run(ctx context.Context, addInput func([]anthropic.MessageParam)
 		// the in-flight run's appends stay intact.
 		var reqMessages []anthropic.MessageParam
 		th := a.compaction.proactiveThreshold()
-		if a.compaction.enabled() && startLen > 0 && th > 0 && a.lastCallInputTokens >= th {
+		compact := a.compaction.enabled() && !noSummary && startLen > 0 && th > 0 && a.lastCallInputTokens >= th
+		if compact {
 			var compErr error
 			reqMessages, _, compErr = a.applyStrategyForRequest(ctx, &startLen)
-			if compErr != nil {
+			if errors.Is(compErr, ErrNoSummary) {
+				// The full history may still fit, so go on with it. If
+				// it doesn't, the reactive trigger is the fallback.
+				a.log.WarnContext(ctx, "proactive compaction skipped",
+					logArgs(ctx, "turn", turn, "error", compErr.Error())...,
+				)
+				noSummary, compact = true, false
+			} else if compErr != nil {
 				return fail(turn, compErr)
 			}
-		} else {
+		}
+		if !compact {
 			a.setRequestView("")
 			reqMessages = a.conversation.Messages()
 		}

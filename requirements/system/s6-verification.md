@@ -131,7 +131,7 @@ the error propagates to the consumer per S6.8.
 **Verifies:** S2.2, S2.6, S2.8, S2.10, S4.2 (run fails after a tool turn)
 **Method:** Test with mocked API responses that request a tool, then fail the run
 in each of these ways: maximum iterations, API error, cancellation, failed
-proactive compaction, hook abort, hook handler error, hook panic, and approval
+proactive compaction (other than S6.46), hook abort, hook handler error, hook panic, and approval
 callback panic. Repeat all except maximum iterations with the failure in the first
 turn.
 **Pass condition:**
@@ -445,6 +445,19 @@ overflow error.
   compaction — the committed history is mutated and the replaced prefix is
   delivered to the archival callback even for a strategy that may run
   transiently (S2.18) — and is a no-op when none is configured.
+
+### S6.46: Incomplete Summary
+
+**Verifies:** S2.19, S2.21, S4.1 (no complete summary)
+**Method:** Test the hybrid strategy with mocked summary responses that are refused
+before and partway through output, cut off at max_tokens, stopped for an
+unrecognized reason, or empty.
+**Pass condition:** In every case history is unchanged, nothing is delivered to the
+archival callback, and the summary call counts toward usage.
+- Manual: `compact` returns an identifiable error that gives the reason.
+- Proactive: the run succeeds with the full history and logs a warning. A later turn
+  of the same run does not request a summary again; the next run does.
+- Reactive: `run` returns the original overflow error.
 
 ### S6.38: Token Usage Reporting
 
