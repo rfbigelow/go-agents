@@ -101,9 +101,10 @@ that stop at a token limit, refuse, or stop for an unrecognized reason.
 result with the partial text and a note that it was cut off. In the multi-turn
 case it ends with the session handle, and a call with that handle resumes the
 same instance. For the other reasons, the parent receives an error tool result
-that names the stop reason, with the category and explanation of a refusal, and
-ends with the session handle in the multi-turn case. The parent's agent loop
-continues.
+that names the stop reason, with the category and explanation of a refusal. In the
+multi-turn case it ends with the session handle, except for a refusal, which
+carries none and discards a session created by that invocation. The parent's agent
+loop continues.
 
 ### S6.8: API Error Propagation
 

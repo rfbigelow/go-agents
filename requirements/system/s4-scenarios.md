@@ -135,8 +135,8 @@ registered.
   that handle and a new prompt, and the sub-agent goes on from its completed
   turns instead of repeating them (S2.11).
 - **Sub-agent refuses:** The sub-agent's run succeeds, but its response is a
-  refusal. The parent receives an error tool result that says so, with the
-  session handle for a multi-turn sub-agent (S2.11).
+  refusal. The parent receives an error tool result that says so, without a
+  session handle (S2.11).
 - **Sub-agent tool panics:** The parent agent recovers the panic (same as
   S4.2), converts it to an error tool result, and continues.
 - **Sub-agent attempts to nest:** A sub-agent's tool attempts to spawn another

@@ -233,7 +233,8 @@ func subAgentResultText(name string, res RunResult) (string, error) {
 // that is incomplete for any other reason, such as a refusal, is an error
 // result. An error result of a multi-turn sub-agent also ends with the session
 // handle if the session holds any completed turn, so the parent can go on from
-// that work with a new prompt.
+// that work with a new prompt. A refusal carries no handle, because the session
+// would probably be refused again.
 //
 // The parent's event stream and approval callback reach the sub-agent through
 // the context propagated by Agent.Run, so the tool inherits the parent's HITL
@@ -378,8 +379,11 @@ func NewSubAgentTool(completer Completer, def SubAgentDefinition) (Tool, error) 
 				}
 				// A shared-gate panic ends the parent's run too, so its
 				// model never sees this error or a handle in it (S2.8).
+				// A session that holds a refused turn is likely to be
+				// refused again, so don't invite the parent to resume it.
 				var panicErr *ApprovalPanicError
-				if kept && !errors.As(err, &panicErr) {
+				refused := res.StopReason == anthropic.StopReasonRefusal
+				if kept && !refused && !errors.As(err, &panicErr) {
 					reachable = true
 					return "", fmt.Errorf("%w%s", err, withSessionID("", id))
 				}

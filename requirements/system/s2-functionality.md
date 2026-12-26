@@ -495,9 +495,11 @@ it.
   invoking the sub-agent with the handle and a new prompt, which follows any
   pending tool results (S2.6). If the session holds no completed turn there is
   nothing to resume, and the error carries no handle.
+- A refusal carries no handle, whatever the session holds. The refused turn stays
+  in the session, so the model would probably refuse again.
 - A session created by an invocation that does not return its handle is
-  discarded, because the parent cannot reach it. This includes a panic of the
-  shared approval callback, which ends the parent's run (S2.8).
+  discarded, because the parent cannot reach it. This includes a refusal, and a
+  panic of the shared approval callback, which ends the parent's run (S2.8).
 - Each sub-agent produces its own response stream, separate from the parent's
   stream and from other sub-agents' streams, so that concurrent output can be
   rendered independently. By default a sub-agent's stream is isolated — its

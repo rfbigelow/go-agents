@@ -32,9 +32,13 @@ not return its handle.
 
 Consequences of the choice:
 
-- **The rule covers refusals and other incomplete responses**, not only failed
-  runs. They are error results too, and tool turns before them are kept. This
-  replaces the earlier decision to leave the handle out.
+- **The rule covers incomplete responses that are errors**, not only failed runs,
+  because tool turns before them are kept. This replaces the earlier decision to
+  leave the handle out.
+- **Refusals are the exception and carry no handle.** The refused turn stays in the
+  session, and the API documentation says that such a conversation keeps getting
+  refusals from the same model. Tool work done before a refusal is therefore still
+  lost to the parent.
 - **The handle has the same form as in successful results**, and the generated
   tool description explains what it means on an error.
 - **A panic of the shared approval callback carries no handle.** It ends the

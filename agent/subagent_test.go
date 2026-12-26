@@ -233,6 +233,30 @@ func TestSubAgent_MultiTurn_LaterFailureKeepsSession(t *testing.T) {
 	}
 }
 
+// S6.42: a refusal carries no handle, and the session it leaves is discarded
+// even though it holds a completed tool turn.
+func TestSubAgent_MultiTurn_RefusalDiscardsSession(t *testing.T) {
+	var toolRuns int
+	tool, child := newFailingSession(t, &toolRuns,
+		callTool("t1"),
+		respond(scriptedResponse{StopReason: anthropic.StopReasonRefusal}),
+		respond(scriptedResponse{Text: "fresh"}),
+	)
+	_, err := callSubAgent(t, tool, `{"prompt":"go"}`, nil, approveAll)
+	if err == nil || !strings.Contains(err.Error(), "refusal") {
+		t.Fatalf("err = %v, want a refusal", err)
+	}
+	if id := parseSessionID(t, err.Error()); id != "" {
+		t.Errorf("error carries handle %q", id)
+	}
+	if _, err := callSubAgent(t, tool, `{"prompt":"go","session_id":"s1"}`, nil, approveAll); err != nil {
+		t.Fatalf("Execute 2: %v", err)
+	}
+	if n := len(child.requests()[2].Messages); n != 1 {
+		t.Errorf("request has %d messages, want 1: the session was not discarded", n)
+	}
+}
+
 // S6.33: a shared-gate panic ends the parent's run, so the session it leaves
 // is discarded even though it holds a completed turn.
 func TestSubAgent_MultiTurn_SharedGatePanicDiscardsSession(t *testing.T) {
