@@ -470,9 +470,10 @@ for the sub-agent, and, for multi-turn sub-agents, an optional session handle
 identifying a prior invocation to resume.
 **Outputs:** Sub-agent result returned as a tool result to the parent agent.
 For multi-turn sub-agents, the result also carries the session handle so the
-parent can resume the sub-agent on a subsequent turn. The sub-agent tool
-documents this output convention in its description, so the parent model knows
-how to parse the handle and resupply it.
+parent can resume the sub-agent on a subsequent turn, including after a failure
+that left completed work. The sub-agent tool documents this output convention in
+its description, so the parent model knows how to parse the handle and resupply
+it.
 **Rules:**
 - Sub-agents cannot spawn further sub-agents (maximum nesting depth of one).
   This limit is enforced at runtime: a sub-agent tool invoked from within a
@@ -487,7 +488,18 @@ how to parse the handle and resupply it.
   and, for a refusal, its category and explanation when the API gives them.
 - For multi-turn sub-agents, every successful result ends with the session
   handle, including one that was cut off, so the parent can ask the sub-agent to
-  continue. Error results carry no handle.
+  continue.
+- An error result of a multi-turn sub-agent ends with the session handle in the
+  same form if the session holds any completed turn (S2.2), whether from this
+  invocation or an earlier one. The parent can then go on from that work by
+  invoking the sub-agent with the handle and a new prompt, which follows any
+  pending tool results (S2.6). If the session holds no completed turn there is
+  nothing to resume, and the error carries no handle.
+- A refusal carries no handle, whatever the session holds. The refused turn stays
+  in the session, so the model would probably refuse again.
+- A session created by an invocation that does not return its handle is
+  discarded, because the parent cannot reach it. This includes a refusal, and a
+  panic of the shared approval callback, which ends the parent's run (S2.8).
 - Each sub-agent produces its own response stream, separate from the parent's
   stream and from other sub-agents' streams, so that concurrent output can be
   rendered independently. By default a sub-agent's stream is isolated — its
