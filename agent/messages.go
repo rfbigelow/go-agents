@@ -8,6 +8,12 @@ const (
 	roleAssistant = "assistant"
 )
 
+// emptyMessagePlaceholder stands in for the content of an assistant
+// message whose every block was removed: thinking by compaction (S2.18),
+// or tool calls that were never run (S2.6). Dropping the message instead
+// would break alternation.
+const emptyMessagePlaceholder = "[no visible response]"
+
 // messageRole returns the role of m, or "" when no role variant is set.
 func messageRole(m anthropic.MessageParam) string {
 	if r := m.GetRole(); r != nil {
@@ -40,4 +46,27 @@ func withContent(m anthropic.MessageParam, blocks []anthropic.ContentBlockParamU
 		return anthropic.NewAssistantMessage(blocks...)
 	}
 	return m
+}
+
+// withoutToolUse returns m without its tool_use blocks, and the number
+// removed. It is for a response that ended before its calls could be run
+// (S2.6): the API rejects a tool_use with no tool_result, and a call cut
+// off partway may have incomplete arguments. The other blocks, thinking
+// included, are kept. m is not modified.
+func withoutToolUse(m anthropic.MessageParam) (anthropic.MessageParam, int) {
+	content := messageContent(m)
+	kept := make([]anthropic.ContentBlockParamUnion, 0, len(content))
+	for _, b := range content {
+		if b.OfToolUse == nil {
+			kept = append(kept, b)
+		}
+	}
+	removed := len(content) - len(kept)
+	if removed == 0 {
+		return m, 0
+	}
+	if len(kept) == 0 {
+		kept = append(kept, anthropic.NewTextBlock(emptyMessagePlaceholder))
+	}
+	return withContent(m, kept), removed
 }

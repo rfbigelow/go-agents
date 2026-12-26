@@ -31,6 +31,7 @@ type EventStream struct {
 	source  eventSource
 	message anthropic.Message
 	event   Event
+	err     error
 }
 
 // eventSource abstracts the underlying event provider.
@@ -87,10 +88,16 @@ func NewTestEventStreamError(err error) *EventStream {
 // Next advances to the next event. Returns false when the stream is
 // exhausted or an error occurs. Check Err() after Next returns false.
 func (es *EventStream) Next() bool {
+	if es.err != nil {
+		return false
+	}
 	for es.source.Next() {
 		raw := es.source.Current()
 		if es.source.accumulates() {
-			es.message.Accumulate(raw)
+			if err := es.message.Accumulate(raw); err != nil {
+				es.err = fmt.Errorf("accumulating message: %w", err)
+				return false
+			}
 		}
 
 		if raw.Type == "content_block_delta" {
@@ -117,6 +124,9 @@ func (es *EventStream) Event() Event {
 
 // Err returns the error that caused the stream to end, if any.
 func (es *EventStream) Err() error {
+	if es.err != nil {
+		return es.err
+	}
 	return es.source.Err()
 }
 

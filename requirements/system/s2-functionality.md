@@ -33,7 +33,10 @@ final response with no tool-use requests.
 **Rules:** All tool calls within a single LLM response are executed in parallel
 before the next LLM turn. The turn completes when all tool calls (including
 sub-agent invocations) finish. The loop must terminate (guard against infinite
-tool-call cycles). The agent loop is sequential at the turn level — a new
+tool-call cycles). Tool calls are run only when the response stopped in order
+to use tools. A response that stopped for any other reason (e.g., max_tokens or
+refusal) is final: tool calls it contains may be incomplete and are never run
+(see S2.6 for what is committed). The agent loop is sequential at the turn level — a new
 `run` cannot be initiated while a run is in progress.
 **Relates to:** S1.1 (Agent), S1.4 (Conversation State), S2.5 (Tool Dispatch),
 S2.11 (Sub-Agent Composition).
@@ -613,8 +616,9 @@ Queries:
 
 The Completer returns an event stream that yields incremental events as the
 LLM generates its response. The stream can be consumed event-by-event for
-real-time streaming or accumulated into a complete response message. A
-complete response message contains:
+real-time streaming or accumulated into a complete response message. An event
+that cannot be accumulated ends the stream with an error, so an incomplete
+message is never treated as complete. A complete response message contains:
 
 | Field | Description |
 |-------|-------------|
@@ -822,7 +826,11 @@ time when a session is resumed from prior history.
   converted to error `tool_result` blocks (S2.5), so their turns complete
   normally. Approval-callback panics (S2.8) are not recovered, but the
   partial turn is rolled back so committed state matches the last
-  completed turn. Lists returned by `messages` therefore always satisfy
+  completed turn. When a response ends the run while containing `tool_use`
+  blocks that were not run (S2.2), those blocks are removed before the
+  response is committed and a warning is logged. Its other content, including
+  thinking, is kept; if nothing else remains, a short placeholder text takes
+  its place. Lists returned by `messages` therefore always satisfy
   the five S2.15 resumption invariants without read-side cleanup.
 **Relates to:** S1.4 (Conversation State), S2.15 (Conversation Resumption),
 S2.18 (Conversation Compaction), E3.5 (Consumer Resource Control).
