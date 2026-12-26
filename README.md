@@ -94,6 +94,9 @@ if err != nil && a.CanContinue() {
 This also works for a conversation that you saved and reloaded with
 `NewAgentWithHistory`.
 
+If the model refuses after tools have run, `Continue` sends the refused request
+again, which usually ends the same way. Call `Run` with a new message instead.
+
 ## Installation
 
 ```
