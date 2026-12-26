@@ -41,7 +41,7 @@ func TestAgent_Usage_PerRunMatchesMockedResponses(t *testing.T) {
 		t.Fatalf("expected zero usage on a new Agent, got %+v", got)
 	}
 
-	if err := a.Run(context.Background(), "what time?", nil); err != nil {
+	if _, err := a.Run(context.Background(), "what time?", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 
@@ -71,10 +71,10 @@ func TestAgent_Usage_CumulativeAcrossRuns(t *testing.T) {
 	}
 	a := NewAgent(mock, NewToolRegistry(), Config{Model: "claude-sonnet-4-5", MaxTokens: 100})
 
-	if err := a.Run(context.Background(), "first", nil); err != nil {
+	if _, err := a.Run(context.Background(), "first", nil); err != nil {
 		t.Fatalf("first Run failed: %v", err)
 	}
-	if err := a.Run(context.Background(), "second", nil); err != nil {
+	if _, err := a.Run(context.Background(), "second", nil); err != nil {
 		t.Fatalf("second Run failed: %v", err)
 	}
 
@@ -96,7 +96,7 @@ func TestAgent_Usage_ReadOnlyAndZeroOnResume(t *testing.T) {
 	mock := &mockCompleter{response: "hello"}
 	a := NewAgent(mock, NewToolRegistry(), Config{Model: "claude-sonnet-4-5", MaxTokens: 100})
 
-	if err := a.Run(context.Background(), "hi", nil); err != nil {
+	if _, err := a.Run(context.Background(), "hi", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 

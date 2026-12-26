@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -27,7 +26,7 @@ const defaultSubAgentMaxTokens = 1024
 // SubAgentDefinition declares a sub-agent and is compiled into a Tool by
 // NewSubAgentTool (S2.11, S3.5). The produced Tool runs a separate agent loop
 // with its own conversation state and returns the sub-agent's final message as
-// the tool result.
+// the tool result, or a report that it is incomplete.
 type SubAgentDefinition struct {
 	// Name is the tool name surfaced to the parent LLM. Required.
 	Name string
@@ -156,7 +155,6 @@ func (s *sessionStore) getOrCreate(id string, mk func() *Agent) (string, *sessio
 	return id, e
 }
 
-// NewSubAgentTool compiles a SubAgentDefinition into a Tool (S2.11, S3.5). The
 // subAgentRunError converts a child run failure into the error the parent's
 // dispatch should see (S2.8 panic rule). An approval-callback panic keeps
 // its *ApprovalPanicError type only when the gate is shared (no callback on
@@ -176,10 +174,40 @@ func subAgentRunError(def SubAgentDefinition, runErr error) error {
 	return errors.New(runErr.Error())
 }
 
+// subAgentResultText returns what the parent model is told about a child run
+// that ended with res (S2.11): the text of a complete response, or the
+// partial text and a note for one cut off by a token limit. Any other
+// incomplete response is an error naming the stop reason.
+func subAgentResultText(name string, res RunResult) (string, error) {
+	if res.Complete() {
+		return res.Text, nil
+	}
+	switch res.StopReason {
+	case anthropic.StopReasonMaxTokens, anthropic.StopReasonModelContextWindowExceeded:
+		note := fmt.Sprintf("[The sub-agent's response was cut off: %s]", res.StopReason)
+		if res.Text == "" {
+			return note, nil
+		}
+		return res.Text + "\n\n" + note, nil
+	}
+	msg := fmt.Sprintf("sub-agent %q did not complete its response: stop reason %s", name, res.StopReason)
+	if c := res.StopDetails.Category; c != "" {
+		msg += fmt.Sprintf(" (category: %s)", c)
+	}
+	if e := res.StopDetails.Explanation; e != "" {
+		msg += ": " + e
+	}
+	return "", errors.New(msg)
+}
+
+// NewSubAgentTool compiles a SubAgentDefinition into a Tool (S2.11, S3.5). The
 // completer is shared by every sub-agent instance the tool runs. The returned
 // Tool's input schema accepts the sub-agent prompt (plus an optional
 // session_id for multi-turn sub-agents); its result is the sub-agent's final
-// message, with the session handle appended for multi-turn sub-agents.
+// message, with the session handle appended for multi-turn sub-agents. A
+// message cut off by a token limit is returned with a note saying so; one
+// that is incomplete for any other reason, such as a refusal, is an error
+// result.
 //
 // The parent's event stream and approval callback reach the sub-agent through
 // the context propagated by Agent.Run, so the tool inherits the parent's HITL
@@ -276,25 +304,14 @@ func NewSubAgentTool(completer Completer, def SubAgentDefinition) (Tool, error) 
 				return "", fmt.Errorf("sub-agent %q cannot spawn a sub-agent: maximum nesting depth of one (S2.11)", def.Name)
 			}
 
-			// Build the sub-agent's stream: a final-message accumulator, the
-			// optional dedicated observer, and optional attributed forwarding
-			// to the parent's (serialized) handler.
-			var final, cur strings.Builder
-			accumulate := func(e Event) {
-				switch e.Type {
-				case EventTextDelta:
-					cur.WriteString(e.Text)
-				case EventDone:
-					final.Reset()
-					final.WriteString(cur.String())
-					cur.Reset()
-				}
-			}
+			// Build the sub-agent's stream: the optional dedicated
+			// observer, and optional attributed forwarding to the parent's
+			// (serialized) handler.
 			var forward EventHandler
 			if def.Forward {
 				forward = ForwardEvents(parentHandler, def.Name, parentDepth+1)
 			}
-			childHandler := combineHandlers(accumulate, def.Observer, forward)
+			childHandler := combineHandlers(def.Observer, forward)
 
 			// childCtx carries the propagated parent approval (read by the
 			// bridge) and the incremented depth for the child run. Agent.Run
@@ -308,29 +325,31 @@ func NewSubAgentTool(completer Completer, def SubAgentDefinition) (Tool, error) 
 
 			childCtx, span := startSpan(childCtx, "agent.sub_agent."+def.Name)
 
-			var runErr error
 			if def.MultiTurn {
 				id, entry := store.getOrCreate(in.SessionID, func() *Agent {
 					return NewAgent(completer, registry, childConfig)
 				})
 				entry.mu.Lock()
-				runErr = entry.agent.Run(childCtx, in.Prompt, childHandler)
+				res, runErr := entry.agent.Run(childCtx, in.Prompt, childHandler)
 				entry.mu.Unlock()
 				endSpan(span, runErr)
 				if runErr != nil {
 					return "", subAgentRunError(def, runErr)
 				}
-				result := final.String()
-				return fmt.Sprintf("%s\n\n%s%s", result, sessionIDPrefix, id), nil
+				text, err := subAgentResultText(def.Name, res)
+				if err != nil {
+					return "", err
+				}
+				return fmt.Sprintf("%s\n\n%s%s", text, sessionIDPrefix, id), nil
 			}
 
 			child := NewAgent(completer, registry, childConfig)
-			runErr = child.Run(childCtx, in.Prompt, childHandler)
+			res, runErr := child.Run(childCtx, in.Prompt, childHandler)
 			endSpan(span, runErr)
 			if runErr != nil {
 				return "", subAgentRunError(def, runErr)
 			}
-			return final.String(), nil
+			return subAgentResultText(def.Name, res)
 		},
 	}
 	return tool, nil

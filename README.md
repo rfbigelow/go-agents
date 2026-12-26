@@ -57,7 +57,7 @@ func main() {
 		MaxTokens: 1024,
 	})
 
-	err := a.Run(context.Background(), "Hello!", func(e agent.Event) {
+	result, err := a.Run(context.Background(), "Hello!", func(e agent.Event) {
 		if e.Type == agent.EventTextDelta {
 			fmt.Print(e.Text)
 		}
@@ -66,8 +66,17 @@ func main() {
 		panic(err)
 	}
 	fmt.Println()
+	if !result.Complete() {
+		fmt.Printf("Incomplete response: %s\n", result.StopReason)
+	}
 }
 ```
+
+`Run` returns an error only when it doesn't reach a final response, such as
+after an API error. A response that was cut off (`max_tokens`) or refused
+(`refusal`) is not an error, so check `Complete()` before treating the text as
+a finished answer. The result also has the final response's `Text`, its
+`StopReason`, and, for a refusal, `StopDetails`.
 
 ## Installation
 

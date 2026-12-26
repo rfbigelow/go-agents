@@ -77,7 +77,7 @@ func main() {
 			break
 		}
 
-		err := a.Run(context.Background(), input, func(e agent.Event) {
+		result, err := a.Run(context.Background(), input, func(e agent.Event) {
 			if e.Type == agent.EventTextDelta {
 				fmt.Print(e.Text)
 			}
@@ -88,6 +88,8 @@ func main() {
 		})
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		} else if !result.Complete() {
+			fmt.Fprintf(os.Stderr, "Incomplete response: %s\n", result.StopReason)
 		}
 	}
 }

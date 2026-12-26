@@ -140,7 +140,7 @@ func TestCompaction_ThinkingPassesPrefixCheck(t *testing.T) {
 			run := func(a *Agent, msg string, script ...scriptedResponse) {
 				t.Helper()
 				c.inner.responses = append(c.inner.responses[:c.inner.call], script...)
-				if err := a.Run(context.Background(), msg, nil); err != nil {
+				if _, err := a.Run(context.Background(), msg, nil); err != nil {
 					t.Fatalf("Run(%q): %v", msg, err)
 				}
 			}
@@ -185,7 +185,7 @@ func TestCompaction_TransientHistoryResumable(t *testing.T) {
 	a := NewAgent(c, NewToolRegistry(), cfg)
 	a.SetCompaction(CompactionConfig{Strategy: &SlidingWindowStrategy{KeepTurns: 1}, TokenThreshold: 100})
 	for _, msg := range []string{"u1", "u2", "u3"} {
-		if err := a.Run(context.Background(), msg, nil); err != nil {
+		if _, err := a.Run(context.Background(), msg, nil); err != nil {
 			t.Fatalf("Run(%q): %v", msg, err)
 		}
 	}
@@ -196,7 +196,7 @@ func TestCompaction_TransientHistoryResumable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewAgentWithHistory: %v", err)
 	}
-	if err := resumed.Run(context.Background(), "u4", nil); err != nil {
+	if _, err := resumed.Run(context.Background(), "u4", nil); err != nil {
 		t.Fatalf("resumed Run: %v", err)
 	}
 }
@@ -214,7 +214,7 @@ func TestCompaction_ManualThinking(t *testing.T) {
 		Archive:  func(p []anthropic.MessageParam) { archived = p },
 	})
 	for _, msg := range []string{"u1", "u2"} {
-		if err := a.Run(context.Background(), msg, nil); err != nil {
+		if _, err := a.Run(context.Background(), msg, nil); err != nil {
 			t.Fatalf("Run(%q): %v", msg, err)
 		}
 	}
@@ -228,7 +228,7 @@ func TestCompaction_ManualThinking(t *testing.T) {
 	if got := countThinking(before); got != 2 {
 		t.Fatalf("compaction mutated an earlier Conversation result: %d thinking blocks, want 2", got)
 	}
-	if err := a.Run(context.Background(), "u3", nil); err != nil {
+	if _, err := a.Run(context.Background(), "u3", nil); err != nil {
 		t.Fatalf("Run after Compact: %v", err)
 	}
 }
@@ -250,7 +250,7 @@ func TestCompaction_EnabledThinkingKept(t *testing.T) {
 		TokenThreshold: 100,
 	})
 	for _, msg := range []string{"u1", "u2"} {
-		if err := a.Run(context.Background(), msg, nil); err != nil {
+		if _, err := a.Run(context.Background(), msg, nil); err != nil {
 			t.Fatalf("Run(%q): %v", msg, err)
 		}
 	}

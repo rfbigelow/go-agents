@@ -10,10 +10,10 @@ are Go API surfaces consumed by application code.
 **Type:** Go package API
 **Consumers:** Agent application developers (G7.2).
 **Key operations:** Create an Agent, configure capabilities, register tools,
-run a conversation, receive streamed responses, read the conversation
-history in the SDK-native message representation (for persistence and
-resumption per S2.6, S2.15), configure conversation compaction (S2.18), and
-read token usage (S2.20).
+run a conversation, receive streamed responses, learn how each run ended
+(S2.2), read the conversation history in the SDK-native message representation
+(for persistence and resumption per S2.6, S2.15), configure conversation
+compaction (S2.18), and read token usage (S2.20).
 **Key characteristics:** Idiomatic Go (context propagation, error returns,
 interfaces). Progressive disclosure — simple use cases require minimal
 configuration.
@@ -58,18 +58,18 @@ exported building blocks instead.
 **Key characteristics:** The declarative definition mirrors the Tool contract
 (S3.2): the produced Tool's input schema accepts the sub-agent prompt (plus an
 optional session handle for multi-turn sub-agents), and its result is the
-sub-agent's final message. For multi-turn sub-agents the result's
-session-handle format is documented in the generated tool description, so the
-parent model can parse and resupply it (consistent with tool-use output-format
-guidance). The library propagates the parent's event stream and
-approval callback to the sub-agent through `context.Context` (consistent with
-OTEL span propagation per S2.12), so the Tool execution signature is unchanged
-and the parent's HITL gate and streaming reach the sub-agent without extra
-wiring (S2.8, S2.3). The escape hatch exposes the propagated stream, approval
-callback, and nesting depth, plus a stream-forwarding helper, so an application
-can build a sub-agent Tool by hand while still inheriting these. Progressive
-disclosure: the common case is one declarative call; full control is available
-without it.
+sub-agent's final message, or a report that it is incomplete (S2.11). For
+multi-turn sub-agents the result's session-handle format is documented in the
+generated tool description, so the parent model can parse and resupply it
+(consistent with tool-use output-format guidance). The library propagates the
+parent's event stream and approval callback to the sub-agent through
+`context.Context` (consistent with OTEL span propagation per S2.12), so the
+Tool execution signature is unchanged and the parent's HITL gate and streaming
+reach the sub-agent without extra wiring (S2.8, S2.3). The escape hatch exposes
+the propagated stream, approval callback, and nesting depth, plus a
+stream-forwarding helper, so an application can build a sub-agent Tool by hand
+while still inheriting these. Progressive disclosure: the common case is one
+declarative call; full control is available without it.
 
 ### S3.6: Compaction Strategy Interface
 

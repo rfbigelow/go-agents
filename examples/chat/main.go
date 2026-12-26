@@ -56,7 +56,7 @@ func main() {
 			}
 		}
 
-		err := a.Run(context.Background(), input, func(e agent.Event) {
+		result, err := a.Run(context.Background(), input, func(e agent.Event) {
 			switch e.Type {
 			case agent.EventThinkingDelta:
 				if !inThinking {
@@ -75,6 +75,8 @@ func main() {
 		})
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		} else if !result.Complete() {
+			fmt.Fprintf(os.Stderr, "Incomplete response: %s\n", result.StopReason)
 		}
 	}
 

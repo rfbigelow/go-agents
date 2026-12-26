@@ -66,7 +66,7 @@ func TestAgent_ToolCallNotRun(t *testing.T) {
 				Logger: slog.New(slog.NewTextHandler(&logs, nil)),
 			})
 
-			if err := a.Run(context.Background(), "go", nil); err != nil {
+			if _, err := a.Run(context.Background(), "go", nil); err != nil {
 				t.Fatalf("first Run: %v", err)
 			}
 			if ran {
@@ -90,7 +90,7 @@ func TestAgent_ToolCallNotRun(t *testing.T) {
 				t.Errorf("committed blocks = %q, want %q", got, tt.want)
 			}
 
-			if err := a.Run(context.Background(), "again", nil); err != nil {
+			if _, err := a.Run(context.Background(), "again", nil); err != nil {
 				t.Fatalf("second Run: %v", err)
 			}
 			for i, m := range mock.capturedRequests[1].Messages {

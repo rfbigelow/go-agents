@@ -29,15 +29,34 @@ conversation, and repeats. The loop continues until the LLM produces a
 final response with no tool-use requests.
 **Trigger:** The consuming application calls `run` with a user message.
 **Inputs:** User message, current conversation state.
-**Outputs:** Final assistant response (streamed), updated conversation state.
+**Outputs:** Final assistant response (streamed), a run result describing how
+the run ended, updated conversation state.
 **Rules:** All tool calls within a single LLM response are executed in parallel
 before the next LLM turn. The turn completes when all tool calls (including
 sub-agent invocations) finish. The loop must terminate (guard against infinite
 tool-call cycles). Tool calls are run only when the response stopped in order
 to use tools. A response that stopped for any other reason (e.g., max_tokens or
 refusal) is final: tool calls it contains may be incomplete and are never run
-(see S2.6 for what is committed). The agent loop is sequential at the turn level — a new
-`run` cannot be initiated while a run is in progress.
+(see S2.6 for what is committed). The agent loop is sequential at the turn
+level — a new `run` cannot be initiated while a run is in progress.
+
+A run that reaches a final response succeeds, whatever the stop reason, and
+returns a run result:
+
+| Field | Description |
+|-------|-------------|
+| text | The text of the final response; text from earlier turns of the run is not included |
+| stop_reason | Why the model stopped, as reported by the API |
+| stop_details | The API's details about the stop; set for refusals |
+
+The result also reports whether the response is complete. A response is
+complete when its stop reason is end_turn or stop_sequence, or when it has none
+(e.g., a message substituted by a hook, S2.10). Any other stop reason,
+including one the library does not recognize, makes it incomplete. The response
+is committed to history either way (S2.6), and the Agent can be run again.
+
+An error from `run` means that no final response was reached (e.g., API error,
+hook abort, maximum iterations). The run result is then empty.
 **Relates to:** S1.1 (Agent), S1.4 (Conversation State), S2.5 (Tool Dispatch),
 S2.11 (Sub-Agent Composition).
 
@@ -68,7 +87,7 @@ Creators:
   new_agent_with_history: COMPLETER × TOOL_REGISTRY × CONFIG × LIST[MESSAGE] → AGENT
 
 Commands:
-  run: AGENT × MESSAGE → AGENT
+  run: AGENT × MESSAGE → AGENT × RUN_RESULT
   with_hooks: AGENT × HOOK_BUNDLE → AGENT
   with_compaction: AGENT × COMPACTION_CONFIG → AGENT
   compact: AGENT → AGENT
@@ -83,13 +102,14 @@ Preconditions:
   new_agent_with_history(c, r, cfg, msgs): msgs satisfies the five S2.15 invariants
 ```
 
-The Agent's mutable state is its conversation history, its hook bundle, and
-its compaction configuration. Each `run` appends the user message, drives the
-agent loop (calling the Completer, dispatching tools, repeating as needed),
-appends all resulting messages (assistant responses, tool results), and returns
-the updated Agent. The response is delivered incrementally via the event stream
-during the run. `run` leaves the hook bundle and compaction configuration
-unchanged, but may compact the history if a configured trigger fires (S2.19).
+The Agent's mutable state is its conversation history, its hook bundle, and its
+compaction configuration. Each `run` appends the user message, drives the agent
+loop (calling the Completer, dispatching tools, repeating as needed), appends
+all resulting messages (assistant responses, tool results), and returns the
+updated Agent with a RUN_RESULT describing how the run ended (S2.2). The
+response is delivered incrementally via the event stream during the run. `run`
+leaves the hook bundle and compaction configuration unchanged, but may compact
+the history if a configured trigger fires (S2.19).
 
 `messages` returns the conversation history in the SDK-native message
 representation (E1). It is the inverse of `new_agent_with_history`: the
@@ -441,6 +461,15 @@ how to parse the handle and resupply it.
   sub-agent returns an error result rather than running.
 - Each sub-agent has its own conversation state, independent of the parent's
   and of other sub-agents'.
+- The tool result tells the parent model how the sub-agent's run ended
+  (S2.2). A complete response is returned as is. A response cut off by a token
+  limit (max_tokens or model_context_window_exceeded) is returned as a
+  successful result: its partial text, then a note that it was cut off. Any
+  other incomplete response becomes an error result that names the stop reason
+  and, for a refusal, its category and explanation when the API gives them.
+- For multi-turn sub-agents, every successful result ends with the session
+  handle, including one that was cut off, so the parent can ask the sub-agent to
+  continue. Error results carry no handle.
 - Each sub-agent produces its own response stream, separate from the parent's
   stream and from other sub-agents' streams, so that concurrent output can be
   rendered independently. By default a sub-agent's stream is isolated — its
@@ -623,7 +652,8 @@ message is never treated as complete. A complete response message contains:
 | Field | Description |
 |-------|-------------|
 | content | Ordered list of content blocks (text, tool use, thinking) |
-| stop_reason | Why the model stopped: end_turn, tool_use, max_tokens, stop_sequence, pause_turn, refusal |
+| stop_reason | Why the model stopped: end_turn, tool_use, max_tokens, stop_sequence, pause_turn, refusal, model_context_window_exceeded, schema_enforcement_failed |
+| stop_details | Details about the stop; set for refusals (category and explanation) |
 | usage | Token counts: input, output, cache_creation_input, cache_read_input |
 
 **Command-query table:**

@@ -225,7 +225,7 @@ func TestHybridSummarization_EndToEndCommit(t *testing.T) {
 	}
 	a := NewAgent(mock, NewToolRegistry(), Config{Model: "claude-sonnet-4-5", MaxTokens: 100})
 	for _, msg := range []string{"first", "second", "third"} {
-		if err := a.Run(context.Background(), msg, nil); err != nil {
+		if _, err := a.Run(context.Background(), msg, nil); err != nil {
 			t.Fatalf("Run failed: %v", err)
 		}
 	}

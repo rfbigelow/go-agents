@@ -88,7 +88,7 @@ func main() {
 		// following log entry (sub-agents log to stderr at Info) starts fresh
 		// instead of butting against the last output.
 		block := ""
-		err := a.Run(context.Background(), input, func(e agent.Event) {
+		result, err := a.Run(context.Background(), input, func(e agent.Event) {
 			var content string
 			thinking := false
 			switch e.Type {
@@ -140,6 +140,8 @@ func main() {
 		fmt.Println()
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		} else if !result.Complete() {
+			fmt.Fprintf(os.Stderr, "Incomplete response: %s\n", result.StopReason)
 		}
 	}
 }

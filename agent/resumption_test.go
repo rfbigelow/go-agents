@@ -54,7 +54,7 @@ func TestNewAgentWithHistory_SeedsConversationAndRunExtends(t *testing.T) {
 		t.Fatalf("seeded conversation = %s, want %s", got, want)
 	}
 
-	if err := a.Run(context.Background(), "what did I just ask?", nil); err != nil {
+	if _, err := a.Run(context.Background(), "what did I just ask?", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 
@@ -99,10 +99,10 @@ func TestNewAgentWithHistory_EmptyHistoryEquivalentToNewAgent(t *testing.T) {
 				t.Fatalf("expected empty conversation, got %d messages", n)
 			}
 
-			if err := base.Run(context.Background(), "hi", nil); err != nil {
+			if _, err := base.Run(context.Background(), "hi", nil); err != nil {
 				t.Fatalf("base Run failed: %v", err)
 			}
-			if err := resumed.Run(context.Background(), "hi", nil); err != nil {
+			if _, err := resumed.Run(context.Background(), "hi", nil); err != nil {
 				t.Fatalf("resumed Run failed: %v", err)
 			}
 			if got, want := marshalMessages(t, resumed.Conversation()), marshalMessages(t, base.Conversation()); got != want {
@@ -123,10 +123,10 @@ func TestNewAgentWithHistory_RoundTripTextOnly(t *testing.T) {
 	}
 	cfg := Config{Model: "claude-sonnet-4-5", MaxTokens: 100}
 	a := NewAgent(mock, NewToolRegistry(), cfg)
-	if err := a.Run(context.Background(), "first question", nil); err != nil {
+	if _, err := a.Run(context.Background(), "first question", nil); err != nil {
 		t.Fatalf("Run 1 failed: %v", err)
 	}
-	if err := a.Run(context.Background(), "second question", nil); err != nil {
+	if _, err := a.Run(context.Background(), "second question", nil); err != nil {
 		t.Fatalf("Run 2 failed: %v", err)
 	}
 
@@ -157,7 +157,7 @@ func TestNewAgentWithHistory_RoundTripToolUse(t *testing.T) {
 	}
 	cfg := Config{Model: "claude-sonnet-4-5", MaxTokens: 100}
 	a := NewAgent(mock, registry, cfg)
-	if err := a.Run(context.Background(), "what time?", nil); err != nil {
+	if _, err := a.Run(context.Background(), "what time?", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 	// Conversation: user, assistant(tool_use), user(tool_result), assistant(text).
@@ -201,7 +201,7 @@ func TestNewAgentWithHistory_RoundTripThinkingSignatures(t *testing.T) {
 		Thinking:  &ThinkingConfig{Type: "enabled", BudgetTokens: ptrInt64Agent(2048)},
 	}
 	a := NewAgent(mockA, registry, cfg)
-	if err := a.Run(context.Background(), "go", nil); err != nil {
+	if _, err := a.Run(context.Background(), "go", nil); err != nil {
 		t.Fatalf("Run failed: %v", err)
 	}
 
@@ -214,7 +214,7 @@ func TestNewAgentWithHistory_RoundTripThinkingSignatures(t *testing.T) {
 		t.Fatalf("messages(B) = %s, want messages(A) = %s", got, want)
 	}
 
-	if err := b.Run(context.Background(), "again", nil); err != nil {
+	if _, err := b.Run(context.Background(), "again", nil); err != nil {
 		t.Fatalf("resumed Run failed: %v", err)
 	}
 	// Request: [user, assistant(thinking + tool_use), user(tool_result),

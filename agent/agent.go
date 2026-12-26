@@ -95,7 +95,11 @@ type EventHandler func(Event)
 // Run executes the agent loop for a single user message. The handler
 // callback is invoked for each streaming event. Run blocks until the
 // agent loop completes or an error occurs.
-func (a *Agent) Run(ctx context.Context, message string, handler EventHandler) error {
+//
+// Run succeeds whenever the model gives a final response, even one that
+// was cut off or refused; use [RunResult.Complete] to tell. An error means
+// that no final response was reached, and the result is then empty (S2.2).
+func (a *Agent) Run(ctx context.Context, message string, handler EventHandler) (RunResult, error) {
 	ctx, span := startSpan(ctx, "agent.run",
 		attribute.String("agent.model", string(a.config.Model)),
 	)
@@ -163,7 +167,7 @@ func (a *Agent) Run(ctx context.Context, message string, handler EventHandler) e
 		turns = turn + 1
 		if err := ctx.Err(); err != nil {
 			runErr = err
-			return fmt.Errorf("agent run: %w", err)
+			return RunResult{}, fmt.Errorf("agent run: %w", err)
 		}
 
 		// Proactive compaction trigger (S2.19): evaluated before each
@@ -185,7 +189,7 @@ func (a *Agent) Run(ctx context.Context, message string, handler EventHandler) e
 				a.log.ErrorContext(ctx, "run failed",
 					logArgs(ctx, "turn", turn, "error", compErr.Error())...,
 				)
-				return fmt.Errorf("agent run: %w", compErr)
+				return RunResult{}, fmt.Errorf("agent run: %w", compErr)
 			}
 		} else {
 			a.setRequestView("")
@@ -200,7 +204,7 @@ func (a *Agent) Run(ctx context.Context, message string, handler EventHandler) e
 		preDecision, preErr := a.invokePreLLMCall(ctx, PreLLMCallEvent{Request: req, Turn: turn})
 		if preErr != nil {
 			runErr = preErr
-			return a.abortRun(ctx, startLen, turn, preErr)
+			return RunResult{}, a.abortRun(ctx, startLen, turn, preErr)
 		}
 
 		var response anthropic.Message
@@ -219,7 +223,7 @@ func (a *Agent) Run(ctx context.Context, message string, handler EventHandler) e
 		case PreLLMCallAbort:
 			abortErr := &HookAbortError{Hook: hookPointPreLLMCall, Reason: d.Reason}
 			runErr = abortErr
-			return a.abortRun(ctx, startLen, turn, abortErr)
+			return RunResult{}, a.abortRun(ctx, startLen, turn, abortErr)
 		default:
 			// Defensive — unknown decision type from a future or buggy hook.
 			// Treat as Continue and log.
@@ -255,7 +259,7 @@ func (a *Agent) Run(ctx context.Context, message string, handler EventHandler) e
 			a.log.ErrorContext(ctx, "run failed",
 				logArgs(ctx, "turn", turn, "error", err.Error())...,
 			)
-			return fmt.Errorf("agent run: %w", err)
+			return RunResult{}, fmt.Errorf("agent run: %w", err)
 		}
 		if apiCall {
 			// Accumulate this call's reported usage (S2.20). A hook-
@@ -291,7 +295,7 @@ func (a *Agent) Run(ctx context.Context, message string, handler EventHandler) e
 					"cache_read_input_tokens", response.Usage.CacheReadInputTokens,
 				)...,
 			)
-			return nil
+			return newRunResult(response), nil
 		}
 
 		a.conversation.Append(response.ToParam())
@@ -300,13 +304,13 @@ func (a *Agent) Run(ctx context.Context, message string, handler EventHandler) e
 		if len(calls) == 0 {
 			// Defensive: stop_reason=tool_use without tool_use blocks.
 			// Treat as final.
-			return nil
+			return newRunResult(response), nil
 		}
 
 		results, _, batchErr := a.executeToolBatch(ctx, calls, turn)
 		if batchErr != nil {
 			runErr = batchErr
-			return a.abortRun(ctx, startLen, turn, batchErr)
+			return RunResult{}, a.abortRun(ctx, startLen, turn, batchErr)
 		}
 		blocks := make([]anthropic.ContentBlockParamUnion, len(results))
 		for i, r := range results {
@@ -319,7 +323,7 @@ func (a *Agent) Run(ctx context.Context, message string, handler EventHandler) e
 	a.log.ErrorContext(ctx, "run failed",
 		logArgs(ctx, "turn_count", turns, "error", runErr.Error())...,
 	)
-	return fmt.Errorf("agent run: %w", ErrMaxIterations)
+	return RunResult{}, fmt.Errorf("agent run: %w", ErrMaxIterations)
 }
 
 // extractToolCalls scans the accumulated assistant message for tool_use
