@@ -273,7 +273,7 @@ func TestSubAgent_IncompleteResponse(t *testing.T) {
 				}
 
 				want := tt.want
-				if multiTurn && !tt.wantErr {
+				if multiTurn && tt.response.StopReason != anthropic.StopReasonRefusal {
 					want += "\n\nsessionId: s1"
 				}
 				block := messageContent(a.Conversation()[2])[0].OfToolResult
