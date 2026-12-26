@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/rfbigelow/go-agents/compare/v0.6.0...v0.6.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* don't commit tool calls that were not run (S2.2, S2.6) ([#30](https://github.com/rfbigelow/go-agents/issues/30)) ([0d7bb61](https://github.com/rfbigelow/go-agents/commit/0d7bb615c160c9d6471f6e57825f628fb2ddf2d4))
+
 ## [0.6.0](https://github.com/rfbigelow/go-agents/compare/v0.5.0...v0.6.0) (2026-12-25)
 
 
