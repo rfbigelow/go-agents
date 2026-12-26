@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.7.0](https://github.com/rfbigelow/go-agents/compare/v0.6.1...v0.7.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* return a result from Run (S2.2, S2.11) ([#32](https://github.com/rfbigelow/go-agents/issues/32))
+
+### Features
+
+* return a result from Run (S2.2, S2.11) ([#32](https://github.com/rfbigelow/go-agents/issues/32)) ([ff51005](https://github.com/rfbigelow/go-agents/commit/ff51005bb3d8fe31b76f980e78eec66243f3d220))
+
 ## [0.6.1](https://github.com/rfbigelow/go-agents/compare/v0.6.0...v0.6.1) (2026-12-26)
 
 
