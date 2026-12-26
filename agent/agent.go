@@ -54,8 +54,8 @@ func NewAgent(completer Completer, registry *ToolRegistry, config Config) *Agent
 
 // Conversation returns the current conversation state. A turn is added
 // once it is complete, so between runs the result can always be passed to
-// NewAgentWithHistory (S2.6). After a failed run it can end with tool
-// results that the model has not responded to; see [Agent.CanContinue].
+// NewAgentWithHistory (S2.6). After a failed or refused run it can end with
+// tool results that the model has not responded to; see [Agent.CanContinue].
 func (a *Agent) Conversation() []anthropic.MessageParam {
 	return a.conversation.Messages()
 }
@@ -107,6 +107,13 @@ type EventHandler func(Event)
 // progress. If it completed any, the conversation ends with tool results
 // that the model has not responded to. Call [Agent.Continue] to go on from
 // them, or Run to add a new message after them.
+//
+// A refused Run keeps the same as a failed one, because the model would
+// probably refuse again if the declined turn were still in the conversation.
+// The refused response is only in the result. If the first turn is refused,
+// the message is not kept either. After a completed tool turn, the message
+// and the tool results stay, so the next request may be refused too; rephrase
+// with Run, or build a new Agent from an earlier Conversation.
 func (a *Agent) Run(ctx context.Context, message string, handler EventHandler) (RunResult, error) {
 	return a.run(ctx, func(msgs []anthropic.MessageParam) []anthropic.MessageParam {
 		return withUserText(msgs, message)
@@ -114,8 +121,8 @@ func (a *Agent) Run(ctx context.Context, message string, handler EventHandler) (
 }
 
 // CanContinue reports whether the conversation ends with tool results that
-// the model has not responded to (S2.6), as it can after a failed run or
-// when such a conversation was resumed with NewAgentWithHistory.
+// the model has not responded to (S2.6), as it can after a failed or
+// refused run, or when such a conversation was resumed with NewAgentWithHistory.
 func (a *Agent) CanContinue() bool {
 	return endsWithPendingToolResults(a.conversation.messages)
 }
@@ -123,6 +130,8 @@ func (a *Agent) CanContinue() bool {
 // Continue lets the model respond to pending tool results without a new
 // user message (S2.22), to pick up the work of a failed run. It returns
 // ErrNothingToContinue, and does nothing, unless CanContinue reports true.
+// If the model refused after a tool turn, Continue sends the refused request
+// again, which usually ends the same way.
 //
 // Continue is otherwise the same as Run, and starts with a full iteration
 // limit. The tools whose results are pending are not run again.
@@ -140,8 +149,8 @@ func (a *Agent) Continue(ctx context.Context, handler EventHandler) (RunResult, 
 //
 // The conversation changes only when a turn completes: the input and the
 // response are committed together with the results of any tool calls. A
-// failure at any point therefore leaves the completed turns and needs no
-// cleanup (S2.2).
+// failure or refusal at any point therefore leaves the completed turns and
+// needs no cleanup (S2.2).
 func (a *Agent) run(ctx context.Context, addInput func([]anthropic.MessageParam) []anthropic.MessageParam, handler EventHandler) (RunResult, error) {
 	ctx, span := startSpan(ctx, "agent.run",
 		attribute.String("agent.model", string(a.config.Model)),
@@ -312,26 +321,41 @@ func (a *Agent) run(ctx context.Context, addInput func([]anthropic.MessageParam)
 			// Accumulate this call's reported usage (S2.20). A hook-
 			// substituted message never reached the API and reports none.
 			a.addCallUsage(response.Usage, true)
-			a.lastCallInputTokens = response.Usage.InputTokens +
-				response.Usage.CacheCreationInputTokens +
-				response.Usage.CacheReadInputTokens
+			// A refused turn is not kept, so its size says nothing about
+			// the conversation.
+			if response.StopReason != anthropic.StopReasonRefusal {
+				a.lastCallInputTokens = response.Usage.InputTokens +
+					response.Usage.CacheCreationInputTokens +
+					response.Usage.CacheReadInputTokens
+			}
 		}
 
 		if response.StopReason != anthropic.StopReasonToolUse {
-			// The run ends here, so any tool calls in the response (e.g.
-			// one cut off by max_tokens) will never be answered. Commit
-			// the response without them (S2.6).
-			msg, removed := withoutToolUse(response.ToParam())
-			if removed > 0 {
-				a.log.WarnContext(ctx, "removed tool calls that were not run",
+			if response.StopReason == anthropic.StopReasonRefusal {
+				// Later requests would probably be refused too if they
+				// carried this turn, so don't commit it (S2.2).
+				a.log.WarnContext(ctx, "refused turn not kept",
 					logArgs(ctx,
-						"stop_reason", string(response.StopReason),
-						"tool_count", removed,
+						"category", string(response.StopDetails.Category),
 						"turn", turn,
 					)...,
 				)
+			} else {
+				// The run ends here, so any tool calls in the response
+				// (e.g. one cut off by max_tokens) will never be answered.
+				// Commit the response without them (S2.6).
+				msg, removed := withoutToolUse(response.ToParam())
+				if removed > 0 {
+					a.log.WarnContext(ctx, "removed tool calls that were not run",
+						logArgs(ctx,
+							"stop_reason", string(response.StopReason),
+							"tool_count", removed,
+							"turn", turn,
+						)...,
+					)
+				}
+				commitTurn(turn, msg)
 			}
-			commitTurn(turn, msg)
 			a.log.InfoContext(ctx, "run completed",
 				logArgs(ctx,
 					"stop_reason", string(response.StopReason),

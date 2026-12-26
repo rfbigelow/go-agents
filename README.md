@@ -78,6 +78,10 @@ after an API error. A response that was cut off (`max_tokens`) or refused
 a finished answer. The result also has the final response's `Text`, its
 `StopReason`, and, for a refusal, `StopDetails`.
 
+A refused response is not added to the conversation, because the model would
+probably refuse later messages too. If no tools ran first, your message is not
+kept either, and you can call `Run` with a rephrased one.
+
 If `Run` fails after tools have run, their results stay in the conversation. Call
 `Continue` to let the model go on from them, or `Run` to add a new message:
 

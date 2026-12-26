@@ -73,7 +73,8 @@ unaffected.
 
 **Verifies:** S2.2, S2.6
 **Method:** Test with mocked API responses that contain `tool_use` blocks but
-stop for a reason other than tool use (e.g., max_tokens, refusal).
+stop for a reason other than tool use or refusal (e.g., max_tokens). S6.45 covers
+refusals.
 **Pass condition:** The tool is not executed. The committed response has no
 `tool_use` blocks and keeps its text and thinking blocks; a response that
 contained only tool calls is committed as placeholder text. A following `run`
@@ -102,9 +103,11 @@ result with the partial text and a note that it was cut off. In the multi-turn
 case it ends with the session handle, and a call with that handle resumes the
 same instance. For the other reasons, the parent receives an error tool result
 that names the stop reason, with the category and explanation of a refusal. In the
-multi-turn case it ends with the session handle, except for a refusal, which
-carries none and discards a session created by that invocation. The parent's agent
-loop continues.
+multi-turn case it ends with the session handle if the session holds a completed
+turn. A refusal in the first turn of a new session therefore carries none, and the
+session is discarded. After a refusal that follows a tool turn, a call with the
+handle sends that turn without the refused response. The parent's agent loop
+continues.
 
 ### S6.8: API Error Propagation
 
@@ -155,6 +158,25 @@ the same Agent and on one created from its persisted history.
 - `can_continue` is true only when history ends with pending tool results. When it
   is false, including for an empty history, `continue` returns an identifiable
   error, makes no LLM call and leaves the conversation unchanged.
+
+### S6.45: Refused Turn Is Not Kept
+
+**Verifies:** S2.2, S2.6, S2.19, S4.1 (response refused), S4.2 (refusal after a
+tool turn)
+**Method:** Test with mocked API responses that refuse before any output, partway
+through text, and after a tool call. Repeat with the refusal in the first turn and
+after a completed tool turn, starting from an empty history, an answered one, and
+one that ends with pending tool results.
+**Pass condition:**
+- `run` returns no error, and the result carries the refused response's text, stop
+  reason and stop details. A tool call in the refused response is not run. A
+  warning is logged.
+- `messages` equals the history before the run plus any completed tool turns, with
+  the user message only if there are any. It is accepted by
+  `new_agent_with_history`.
+- A following `run` sends that history and the new message, in alternating roles.
+- The refused call counts toward usage, but not toward the conversation size that
+  triggers proactive compaction.
 
 ### S6.10: Sub-Agent Composition
 

@@ -133,7 +133,7 @@ application's responsibility.
 ### Pending Tool Results
 
 Tool results at the end of the conversation history that the model has not yet
-responded to, left when a run fails after its tools ran. The Messages API gives
+responded to, left when a run fails or is refused after its tools ran. The Messages API gives
 them the user role, although they come from the application rather than the person
 using it.
 
