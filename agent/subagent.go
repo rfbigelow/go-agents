@@ -13,10 +13,11 @@ import (
 )
 
 // sessionIDPrefix is the trailer a multi-turn sub-agent appends to its result
-// to carry the session handle (S2.11). It is referenced both when emitting the
-// trailer and when documenting the convention in the tool description, so the
-// two cannot drift. The exact "sessionId: <id>" form is what the model is told
-// to parse and resupply via the session_id argument.
+// to carry the session handle (S2.11), on results and errors alike. It is
+// referenced both when emitting the trailer and when documenting the convention
+// in the tool description, so the two cannot drift. The exact "sessionId: <id>"
+// form is what the model is told to parse and resupply via the session_id
+// argument.
 const sessionIDPrefix = "sessionId: "
 
 // defaultSubAgentMaxTokens is used when SubAgentDefinition.MaxTokens is zero,
@@ -132,6 +133,16 @@ type sessionEntry struct {
 	agent *Agent
 }
 
+// run runs the retained sub-agent, one call at a time. kept reports whether
+// its conversation holds any completed turn afterwards, whatever the outcome,
+// so that there is something for a later call to resume (S2.11).
+func (e *sessionEntry) run(ctx context.Context, prompt string, handler EventHandler) (res RunResult, kept bool, err error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	res, err = e.agent.Run(ctx, prompt, handler)
+	return res, e.agent.conversation.Len() > 0, err
+}
+
 // sessionStore retains multi-turn sub-agent instances keyed by session handle.
 type sessionStore struct {
 	mu      sync.Mutex
@@ -153,6 +164,19 @@ func (s *sessionStore) getOrCreate(id string, mk func() *Agent) (string, *sessio
 	e := &sessionEntry{agent: mk()}
 	s.entries[id] = e
 	return id, e
+}
+
+// remove drops a session that the parent was not told about.
+func (s *sessionStore) remove(id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.entries, id)
+}
+
+// withSessionID appends the session handle trailer to what the parent model
+// is told about a call (S2.11).
+func withSessionID(text, id string) string {
+	return text + "\n\n" + sessionIDPrefix + id
 }
 
 // subAgentRunError converts a child run failure into the error the parent's
@@ -207,7 +231,9 @@ func subAgentResultText(name string, res RunResult) (string, error) {
 // message, with the session handle appended for multi-turn sub-agents. A
 // message cut off by a token limit is returned with a note saying so; one
 // that is incomplete for any other reason, such as a refusal, is an error
-// result.
+// result. An error result of a multi-turn sub-agent also ends with the session
+// handle if the session holds any completed turn, so the parent can go on from
+// that work with a new prompt.
 //
 // The parent's event stream and approval callback reach the sub-agent through
 // the context propagated by Agent.Run, so the tool inherits the parent's HITL
@@ -271,7 +297,7 @@ func NewSubAgentTool(completer Completer, def SubAgentDefinition) (Tool, error) 
 			"type": "string",
 			"description": "Continue an existing session by passing the id from " +
 				"the \"" + sessionIDPrefix + "<id>\" line at the end of a " +
-				"previous result. Omit to start a new session.",
+				"previous result or error. Omit to start a new session.",
 		}
 		// The library owns the result trailer, so it documents the output
 		// convention in the description (tool-use output-format guidance);
@@ -279,7 +305,9 @@ func NewSubAgentTool(completer Completer, def SubAgentDefinition) (Tool, error) 
 		description += "\n\nMulti-turn: the result ends with a line \"" +
 			sessionIDPrefix + "<id>\". To continue this sub-agent on a later " +
 			"call, pass that id as the session_id argument; omit session_id to " +
-			"start a new session."
+			"start a new session. An error that ends with this line means the " +
+			"session kept its completed work: to go on from it instead of " +
+			"starting over, call again with that id."
 	}
 
 	tool := Tool{
@@ -329,18 +357,33 @@ func NewSubAgentTool(completer Completer, def SubAgentDefinition) (Tool, error) 
 				id, entry := store.getOrCreate(in.SessionID, func() *Agent {
 					return NewAgent(completer, registry, childConfig)
 				})
-				entry.mu.Lock()
-				res, runErr := entry.agent.Run(childCtx, in.Prompt, childHandler)
-				entry.mu.Unlock()
+				// A new session is dropped unless its handle is returned,
+				// even if the run panics: the parent can't reach it.
+				reachable := in.SessionID != ""
+				defer func() {
+					if !reachable {
+						store.remove(id)
+					}
+				}()
+				res, kept, runErr := entry.run(childCtx, in.Prompt, childHandler)
 				endSpan(span, runErr)
-				if runErr != nil {
-					return "", subAgentRunError(def, runErr)
+				var text string
+				err := subAgentRunError(def, runErr)
+				if runErr == nil {
+					text, err = subAgentResultText(def.Name, res)
 				}
-				text, err := subAgentResultText(def.Name, res)
-				if err != nil {
-					return "", err
+				if err == nil {
+					reachable = true
+					return withSessionID(text, id), nil
 				}
-				return fmt.Sprintf("%s\n\n%s%s", text, sessionIDPrefix, id), nil
+				// A shared-gate panic ends the parent's run too, so its
+				// model never sees this error or a handle in it (S2.8).
+				var panicErr *ApprovalPanicError
+				if kept && !errors.As(err, &panicErr) {
+					reachable = true
+					return "", fmt.Errorf("%w%s", err, withSessionID("", id))
+				}
+				return "", err
 			}
 
 			child := NewAgent(completer, registry, childConfig)

@@ -101,8 +101,9 @@ that stop at a token limit, refuse, or stop for an unrecognized reason.
 result with the partial text and a note that it was cut off. In the multi-turn
 case it ends with the session handle, and a call with that handle resumes the
 same instance. For the other reasons, the parent receives an error tool result
-that names the stop reason, with the category and explanation of a refusal. The
-parent's agent loop continues.
+that names the stop reason, with the category and explanation of a refusal, and
+ends with the session handle in the multi-turn case. The parent's agent loop
+continues.
 
 ### S6.8: API Error Propagation
 
@@ -180,13 +181,25 @@ receives an error tool result and can continue its own loop.
 
 ### S6.33: Multi-Turn Sub-Agent
 
-**Verifies:** S2.11
+**Verifies:** S2.11, S4.3 (multi-turn sub-agent fails after completing work)
 **Method:** Test a multi-turn sub-agent tool with mocked API responses. Invoke
-it once without a session handle, then again with the returned handle.
+it once without a session handle, then again with the returned handle. Repeat
+with invocations that fail before and after completing a turn.
 **Pass condition:** The first invocation mints a session handle and returns it
 with the result. The second invocation resumes the same live instance with its
 prior conversation history intact (the resumed run observes earlier turns). A
 one-shot sub-agent, by contrast, starts fresh on every invocation.
+
+For failed invocations:
+
+- When the first invocation fails after a completed tool turn, its error result
+  ends with the session handle. An invocation with that handle sends the
+  completed turn and the new prompt, and does not run the tool again.
+- When the first invocation fails in its first turn, the error carries no handle.
+- When a later invocation fails in its first turn, the error carries the same
+  handle, and the earlier turns are kept.
+- When the shared approval callback panics, the error carries no handle, and a
+  session created by that invocation is discarded.
 
 ### S6.34: Sub-Agent HITL Propagation
 

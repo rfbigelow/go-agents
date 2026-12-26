@@ -59,15 +59,15 @@ exported building blocks instead.
 (S3.2): the produced Tool's input schema accepts the sub-agent prompt (plus an
 optional session handle for multi-turn sub-agents), and its result is the
 sub-agent's final message, or a report that it is incomplete (S2.11). For
-multi-turn sub-agents the result's session-handle format is documented in the
-generated tool description, so the parent model can parse and resupply it
-(consistent with tool-use output-format guidance). The library propagates the
-parent's event stream and approval callback to the sub-agent through
-`context.Context` (consistent with OTEL span propagation per S2.12), so the
-Tool execution signature is unchanged and the parent's HITL gate and streaming
-reach the sub-agent without extra wiring (S2.8, S2.3). The escape hatch exposes
-the propagated stream, approval callback, and nesting depth, plus a
-stream-forwarding helper, so an application can build a sub-agent Tool by hand
+multi-turn sub-agents the session-handle format, for results and errors, is
+documented in the generated tool description, so the parent model can parse and
+resupply it (consistent with tool-use output-format guidance). The library
+propagates the parent's event stream and approval callback to the sub-agent
+through `context.Context` (consistent with OTEL span propagation per S2.12), so
+the Tool execution signature is unchanged and the parent's HITL gate and
+streaming reach the sub-agent without extra wiring (S2.8, S2.3). The escape
+hatch exposes the propagated stream, approval callback, and nesting depth, plus
+a stream-forwarding helper, so an application can build a sub-agent Tool by hand
 while still inheriting these. Progressive disclosure: the common case is one
 declarative call; full control is available without it.
 

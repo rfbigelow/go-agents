@@ -122,6 +122,148 @@ func TestSubAgent_MultiTurn_ResumesWithHistory(t *testing.T) {
 	}
 }
 
+// newFailingSession builds a multi-turn sub-agent with an "echo" tool, whose
+// model calls follow steps.
+func newFailingSession(t *testing.T, toolRuns *int, steps ...func() (scriptedResponse, error)) (Tool, *stepCompleter) {
+	t.Helper()
+	child := &stepCompleter{steps: steps}
+	tool, err := NewSubAgentTool(child, SubAgentDefinition{
+		Name: "helper", Description: "d", Model: subTestModel, MultiTurn: true,
+		Tools: echoRegistry(t, toolRuns),
+	})
+	if err != nil {
+		t.Fatalf("NewSubAgentTool: %v", err)
+	}
+	return tool, child
+}
+
+func approveAll(context.Context, ToolCall) (bool, error) { return true, nil }
+
+// S6.33: the parent model can resume a session whose first call failed after
+// a completed tool turn, without repeating that turn.
+func TestSubAgent_MultiTurn_ResumesAfterFailedFirstCall(t *testing.T) {
+	var toolRuns int
+	tool, child := newFailingSession(t, &toolRuns,
+		callTool("t1"), failWith(errors.New("boom")),
+		respond(scriptedResponse{Text: "finished"}),
+	)
+	registry := NewToolRegistry()
+	registry.SetApprovalCallback(approveAll)
+	mustRegister(t, registry, tool)
+	parent := &mockCompleter{responses: []scriptedResponse{
+		{ToolCalls: []scriptedToolCall{{ID: "p1", Name: "helper", Input: json.RawMessage(`{"prompt":"go"}`)}}},
+		{ToolCalls: []scriptedToolCall{{ID: "p2", Name: "helper", Input: json.RawMessage(`{"prompt":"go on","session_id":"s1"}`)}}},
+		{Text: "parent done"},
+	}}
+	a := NewAgent(parent, registry, Config{Model: subTestModel, MaxTokens: 100})
+	if _, err := a.Run(context.Background(), "delegate", nil); err != nil {
+		t.Fatalf("parent Run: %v", err)
+	}
+
+	msgs := a.Conversation()
+	failed := messageContent(msgs[2])[0].OfToolResult
+	if !failed.IsError.Value {
+		t.Error("first result is not an error")
+	}
+	text := failed.Content[0].OfText.Text
+	if !strings.Contains(text, "boom") || !strings.HasSuffix(text, "\n\nsessionId: s1") {
+		t.Errorf("first result = %q, want the failure, then the handle", text)
+	}
+	resumed := messageContent(msgs[4])[0].OfToolResult
+	if got, want := resumed.Content[0].OfText.Text, "finished\n\nsessionId: s1"; got != want {
+		t.Errorf("second result = %q, want %q", got, want)
+	}
+
+	if toolRuns != 1 {
+		t.Errorf("sub-agent tool ran %d times, want 1", toolRuns)
+	}
+	req := child.requests()[2].Messages
+	if len(req) != 3 {
+		t.Fatalf("resumed request has %d messages, want 3", len(req))
+	}
+	assertAlternates(t, req)
+	last := messageContent(req[2])
+	if len(last) != 2 || last[0].OfToolResult == nil || last[1].OfText == nil || last[1].OfText.Text != "go on" {
+		t.Errorf("last message = %+v, want the pending result, then the new prompt", last)
+	}
+}
+
+// S6.33: with no completed turn there is nothing to resume.
+func TestSubAgent_MultiTurn_NoHandleWithoutCompletedTurn(t *testing.T) {
+	errBoom := errors.New("boom")
+	var toolRuns int
+	tool, _ := newFailingSession(t, &toolRuns, failWith(errBoom))
+	_, err := callSubAgent(t, tool, `{"prompt":"go"}`, nil, approveAll)
+	if !errors.Is(err, errBoom) {
+		t.Fatalf("err = %v, want it to wrap %v", err, errBoom)
+	}
+	if id := parseSessionID(t, err.Error()); id != "" {
+		t.Errorf("error carries handle %q for an empty session", id)
+	}
+}
+
+// S6.33: a later call that fails at once still has the earlier turns.
+func TestSubAgent_MultiTurn_LaterFailureKeepsSession(t *testing.T) {
+	errBoom := errors.New("boom")
+	var toolRuns int
+	tool, child := newFailingSession(t, &toolRuns,
+		respond(scriptedResponse{Text: "one"}),
+		failWith(errBoom),
+		respond(scriptedResponse{Text: "two"}),
+	)
+	first, err := callSubAgent(t, tool, `{"prompt":"go"}`, nil, approveAll)
+	if err != nil {
+		t.Fatalf("Execute 1: %v", err)
+	}
+	id := parseSessionID(t, first)
+	next := `{"prompt":"more","session_id":"` + id + `"}`
+
+	_, err = callSubAgent(t, tool, next, nil, approveAll)
+	if !errors.Is(err, errBoom) {
+		t.Fatalf("Execute 2: err = %v, want it to wrap %v", err, errBoom)
+	}
+	if got := parseSessionID(t, err.Error()); got != id {
+		t.Errorf("error carries handle %q, want %q", got, id)
+	}
+	if _, err := callSubAgent(t, tool, next, nil, approveAll); err != nil {
+		t.Fatalf("Execute 3: %v", err)
+	}
+	if n := len(child.requests()[2].Messages); n != 3 {
+		t.Errorf("third request has %d messages, want 3", n)
+	}
+}
+
+// S6.33: a shared-gate panic ends the parent's run, so the session it leaves
+// is discarded even though it holds a completed turn.
+func TestSubAgent_MultiTurn_SharedGatePanicDiscardsSession(t *testing.T) {
+	var toolRuns, approvals int
+	tool, child := newFailingSession(t, &toolRuns,
+		callTool("t1"), callTool("t2"),
+		respond(scriptedResponse{Text: "fresh"}),
+	)
+	gate := func(context.Context, ToolCall) (bool, error) {
+		approvals++
+		if approvals == 2 {
+			panic("gate broke")
+		}
+		return true, nil
+	}
+	_, err := callSubAgent(t, tool, `{"prompt":"go"}`, nil, gate)
+	var panicErr *ApprovalPanicError
+	if !errors.As(err, &panicErr) {
+		t.Fatalf("err = %v, want an *ApprovalPanicError", err)
+	}
+	if id := parseSessionID(t, err.Error()); id != "" {
+		t.Errorf("error carries handle %q", id)
+	}
+	if _, err := callSubAgent(t, tool, `{"prompt":"go","session_id":"s1"}`, nil, gate); err != nil {
+		t.Fatalf("Execute 2: %v", err)
+	}
+	if n := len(child.requests()[2].Messages); n != 1 {
+		t.Errorf("request has %d messages, want 1: the session was not discarded", n)
+	}
+}
+
 func TestSubAgent_NestingRejected(t *testing.T) {
 	child := &mockCompleter{response: "should not run"}
 	tool, err := NewSubAgentTool(child, SubAgentDefinition{
