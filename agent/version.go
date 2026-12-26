@@ -7,4 +7,4 @@ package agent
 // Do not edit it by hand: release-please updates it in the release pull
 // request, using the marker comment on the declaration to find the line. See
 // the "Releases and versioning" section of CONTRIBUTING.md.
-const Version = "v0.7.0" // x-release-please-version
+const Version = "v0.8.0" // x-release-please-version

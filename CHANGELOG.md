@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/rfbigelow/go-agents/compare/v0.7.0...v0.8.0) (2026-12-26)
+
+
+### Features
+
+* continue after a failed run (S2.2, S2.6, S2.15, S2.22) ([#35](https://github.com/rfbigelow/go-agents/issues/35)) ([4179949](https://github.com/rfbigelow/go-agents/commit/4179949aae612efab14710d4762cd7d870f5d849))
+
 ## [0.7.0](https://github.com/rfbigelow/go-agents/compare/v0.6.1...v0.7.0) (2026-12-26)
 
 
