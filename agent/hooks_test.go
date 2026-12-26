@@ -198,9 +198,9 @@ func TestPreLLMCall_Abort(t *testing.T) {
 	}
 }
 
-func TestPreLLMCall_Abort_MidLoopRollsBackEntireRun(t *testing.T) {
+func TestPreLLMCall_Abort_MidLoopKeepsCompletedTurn(t *testing.T) {
 	// Turn 0 succeeds with a tool_use; turn 1's PreLLMCall aborts. The
-	// conversation must roll back to "before this Run started" — empty.
+	// completed turn is kept: user, assistant (tool_use), user (tool_result).
 	registry := NewToolRegistry()
 	mustRegister(t, registry, Tool{
 		Name: "ok",
@@ -237,8 +237,8 @@ func TestPreLLMCall_Abort_MidLoopRollsBackEntireRun(t *testing.T) {
 		t.Fatalf("expected *HookAbortError, got %T", err)
 	}
 
-	if got := len(a.Conversation()); got != 0 {
-		t.Errorf("expected empty conversation after mid-loop Abort, got %d messages", got)
+	if got := len(a.Conversation()); got != 3 {
+		t.Errorf("expected the completed turn's 3 messages after mid-loop Abort, got %d", got)
 	}
 }
 

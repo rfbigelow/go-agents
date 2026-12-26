@@ -36,10 +36,12 @@ type CompactionResult struct {
 // (S3.6). A strategy examines the supplied history and proposes a
 // shorter replacement for a prefix of it, cut at a boundary that
 // preserves the protocol invariants (S2.6, S2.15): never separating a
-// tool_use from its tool_result. The library validates the composed
-// result before using it and rejects invariant violations. It also
-// removes thinking blocks the compaction made stale (S2.18), so
-// strategies need not handle them.
+// tool_use from its tool_result. If the supplied history ends with a user
+// message, that message holds tool results that the current or next run
+// depends on, so neither it nor the assistant message before it may be
+// replaced (S2.18). The library validates the composed result before using
+// it and rejects violations. It also removes thinking blocks the
+// compaction made stale (S2.18), so strategies need not handle them.
 type CompactionStrategy interface {
 	// Compact proposes a compaction of req.History. Returning a zero
 	// Cut means no compaction is warranted.
@@ -142,10 +144,9 @@ func (a *Agent) Compact(ctx context.Context) error {
 // validates the composed result, delivers the replaced prefix to the
 // archival callback, and commits the replacement. Messages at or past
 // limit (the in-flight run's appends, when called mid-run) are never
-// replaced, which keeps the run's rollback anchor meaningful, though
-// they lose their thinking blocks like the rest of the retained history
-// (see dropStaleThinking). Returns
-// the post-compaction limit and whether a compaction was applied.
+// replaced, though they lose their thinking blocks like the rest of the
+// retained history (see dropStaleThinking). Returns the post-compaction
+// limit and whether a compaction was applied.
 // lastRun controls whether a summarizing strategy's usage counts
 // toward the last-run component (true mid-run) or cumulative only
 // (manual Compact between runs) per S2.20.
@@ -160,12 +161,12 @@ func (a *Agent) compactCommitted(ctx context.Context, limit int, lastRun bool) (
 
 	msgs := a.conversation.Messages()
 
-	// Compose the new committed prefix in a fresh slice so neither the
+	// Compose the new committed history in a fresh slice so neither the
 	// strategy's Replacement backing array nor the conversation copy is
 	// aliased.
 	compacted := make([]anthropic.MessageParam, 0, len(res.Replacement)+len(msgs)-res.Cut)
 	compacted = append(compacted, res.Replacement...)
-	compacted = append(compacted, msgs[res.Cut:limit]...)
+	compacted = append(compacted, msgs[res.Cut:]...)
 
 	// The post-compaction committed history must satisfy the resumption
 	// invariants with no read-side cleanup (S2.18, S2.15).
@@ -181,7 +182,7 @@ func (a *Agent) compactCommitted(ctx context.Context, limit int, lastRun bool) (
 		a.compaction.Archive(prefix)
 	}
 
-	a.conversation.Replace(a.dropStaleThinking(append(compacted, msgs[limit:]...)))
+	a.conversation.Replace(a.dropStaleThinking(compacted))
 	a.requestView = ""
 	newLimit := limit - res.Cut + len(res.Replacement)
 
@@ -216,6 +217,12 @@ func (a *Agent) runStrategy(ctx context.Context, limit int, lastRun bool) (Compa
 	if res.Cut < 0 || res.Cut > limit {
 		return CompactionResult{}, fmt.Errorf("compaction: strategy cut %d out of range [0, %d]", res.Cut, limit)
 	}
+	// History that ends with a user message ends with tool results, alone
+	// or joined by the text of the run in progress. The run depends on them
+	// and on the calls they answer (S2.18).
+	if limit > 0 && messageRole(history[limit-1]) == roleUser && res.Cut > limit-2 {
+		return CompactionResult{}, fmt.Errorf("compaction: strategy cut %d would replace pending tool results or their tool calls (last allowed cut is %d)", res.Cut, limit-2)
+	}
 	return res, nil
 }
 
@@ -239,7 +246,7 @@ func (a *Agent) transientMessages(ctx context.Context, limit int) ([]anthropic.M
 		view = append(view, a.dropStaleThinking(res.Replacement)...)
 		return append(view, msgs[res.Cut:]...)
 	}
-	if verr := validateHistory(compose(a.conversation.Messages()[:limit])); verr != nil {
+	if verr := validateHistory(compose(a.conversation.Messages())); verr != nil {
 		return nil, false, fmt.Errorf("compaction: strategy produced invalid history: %w", verr)
 	}
 	key, err := transientViewKey(res)
@@ -253,9 +260,8 @@ func (a *Agent) transientMessages(ctx context.Context, limit int) ([]anthropic.M
 // applyStrategyForRequest applies the configured strategy over the
 // pre-run committed prefix (*startLen) and returns the messages to use
 // for the outgoing request. A committed strategy mutates the
-// conversation and adjusts *startLen so the run's rollback anchor
-// keeps pointing at the same boundary; a transient strategy shapes the
-// returned view only. After a committed compaction the conversation-
+// conversation and adjusts *startLen so it keeps pointing at the same
+// boundary; a transient strategy shapes the returned view only. After a committed compaction the conversation-
 // size signal is reset so the next iteration doesn't immediately
 // re-trigger on stale usage. applied reports whether the strategy
 // proposed a change.

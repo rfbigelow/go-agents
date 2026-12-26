@@ -57,6 +57,13 @@ is committed to history either way (S2.6), and the Agent can be run again.
 
 An error from `run` means that no final response was reached (e.g., API error,
 hook abort, maximum iterations). The run result is then empty.
+
+A failed run keeps its completed turns, whatever the cause of the failure. A turn
+that uses tools is completed when the results of all its tool calls are committed.
+The turn in progress is not kept: if it is the first, the user message is removed
+too, and history is as it was before the run. Otherwise, history ends with pending
+tool results (S2.6), and the application can resume with `continue` (S2.22) or
+`run`. A compaction committed during the failed run is not undone (S2.18).
 **Relates to:** S1.1 (Agent), S1.4 (Conversation State), S2.5 (Tool Dispatch),
 S2.11 (Sub-Agent Composition).
 
@@ -88,18 +95,21 @@ Creators:
 
 Commands:
   run: AGENT × MESSAGE → AGENT × RUN_RESULT
+  continue: AGENT → AGENT × RUN_RESULT
   with_hooks: AGENT × HOOK_BUNDLE → AGENT
   with_compaction: AGENT × COMPACTION_CONFIG → AGENT
   compact: AGENT → AGENT
 
 Queries:
   messages: AGENT → LIST[MESSAGE]
+  can_continue: AGENT → BOOLEAN
   hooks: AGENT → HOOK_BUNDLE
   compaction: AGENT → COMPACTION_CONFIG
   usage: AGENT → TOKEN_USAGE
 
 Preconditions:
   new_agent_with_history(c, r, cfg, msgs): msgs satisfies the five S2.15 invariants
+  continue(a): can_continue(a)
 ```
 
 The Agent's mutable state is its conversation history, its hook bundle, and its
@@ -110,6 +120,10 @@ updated Agent with a RUN_RESULT describing how the run ended (S2.2). The
 response is delivered incrementally via the event stream during the run. `run`
 leaves the hook bundle and compaction configuration unchanged, but may compact
 the history if a configured trigger fires (S2.19).
+
+`continue` drives the agent loop in the same way without a new user message, when
+history ends with pending tool results (S2.22). `can_continue` reports whether it
+does.
 
 `messages` returns the conversation history in the SDK-native message
 representation (E1). It is the inverse of `new_agent_with_history`: the
@@ -164,6 +178,8 @@ new_agent                               | empty list                            
 new_agent_with_history(c, r, cfg, msgs) | msgs (when validation passes)                       | empty bundle | empty         | zero
 run(a, msg)                             | messages(a) + user message + agent loop messages,   | hooks(a)     | compaction(a) | usage(a) + this run's reported usage,
                                         |   compacted if a configured trigger fires (S2.19)   |              |               |   including any summarization call (S2.21)
+continue(a)                             | messages(a) + agent loop messages,                  | hooks(a)     | compaction(a) | as for run
+                                        |   compacted if a configured trigger fires (S2.19)   |              |               |
 with_hooks(a, hb)                       | messages(a)                                         | hb           | compaction(a) | usage(a)
 with_compaction(a, cc)                  | messages(a)                                         | hooks(a)     | cc            | usage(a)
 compact(a)                              | compacted history (S2.18), replaced prefix emitted  | hooks(a)     | compaction(a) | usage(a) + any summarization call (S2.21);
@@ -173,7 +189,9 @@ compact(a)                              | compacted history (S2.18), replaced pr
 `run` extends the conversation with the user message and all messages
 produced during the agent loop — assistant responses, tool-use
 requests, tool results — in protocol-correct order. If the loop involves
-multiple turns (tool use), all intermediate messages are included. The `usage`
+multiple turns (tool use), all intermediate messages are included. When history
+ends with pending tool results, the user message joins them in one message (S2.6).
+The table shows successful runs; S2.2 defines what a failed run keeps. The `usage`
 query returns a TOKEN_USAGE record carrying the conversation's cumulative
 totals and the most recent run's usage; `+` in the usage column above denotes
 adding to the cumulative totals and recording the increment as the last-run
@@ -860,10 +878,18 @@ time when a session is resumed from prior history.
   blocks that were not run (S2.2), those blocks are removed before the
   response is committed and a warning is logged. Its other content, including
   thinking, is kept; if nothing else remains, a short placeholder text takes
-  its place. Lists returned by `messages` therefore always satisfy
+  its place. Lists returned by `messages` between runs therefore always satisfy
   the five S2.15 resumption invariants without read-side cleanup.
+- After a failed run (S2.2), history can end with a user message that contains only
+  `tool_result` blocks. These are *pending tool results*: the tools have run, but
+  the model has not yet responded to them.
+- When `run` is called with pending tool results, the user's text is added to the
+  same message, after the `tool_result` blocks. This preserves alternation and the
+  order the API requires. If the run fails before it completes a turn, the text is
+  removed and the results are pending again.
 **Relates to:** S1.4 (Conversation State), S2.15 (Conversation Resumption),
-S2.18 (Conversation Compaction), E3.5 (Consumer Resource Control).
+S2.18 (Conversation Compaction), S2.22 (Continuing a Run), E3.5 (Consumer
+Resource Control).
 
 ### S2.15: Conversation Resumption
 
@@ -883,8 +909,11 @@ supplied history, ready to run; or an error identifying which validation rule
 the history violates.
 **Rules:**
 - Construction validates the history against five invariants:
-  1. The history is empty, or ends with an assistant message (so the next
-     `run` can append a user message without breaking alternation).
+  1. The history is empty, ends with an assistant message, or ends with pending
+     tool results: a user message that contains only `tool_result` blocks, at
+     least one (S2.6). A history that ends with any other user message is not
+     resumable, because the next `run` could not add its message without breaking
+     alternation.
   2. User and assistant messages alternate, starting with a user message.
   3. Every assistant `tool_use` block has a matching `tool_result` block (by
      tool-use ID) in the immediately following user message.
@@ -925,8 +954,33 @@ the history violates.
   not separately validate the content of thinking blocks.
 **Relates to:** S1.4 (Conversation State), S2.1 (Agent Creation), S2.6
 (Conversation State Management), S2.9 (Extended Thinking), S2.11
-(Sub-Agent Composition), E3.5 (Consumer Resource Control), G4.4 (Manage
-Conversation History).
+(Sub-Agent Composition), S2.22 (Continuing a Run), E3.5 (Consumer Resource
+Control), G4.4 (Manage Conversation History).
+
+### S2.22: Continuing a Run
+
+**Description:** The consuming application can let the model respond to pending
+tool results (S2.6) without sending a new user message. This resumes work after a
+failed run (S2.2), in the same process or after the history was persisted and
+reloaded (S2.15).
+**Trigger:** The consuming application calls `continue`.
+**Inputs:** Current conversation state, ending with pending tool results.
+**Outputs:** As for `run` (S2.2).
+**Rules:**
+- `continue` enters the agent loop with an LLM call that carries the history as it
+  is. It adds no message of its own.
+- If the history does not end with pending tool results, `continue` returns an
+  error that identifies this case. It makes no LLM call and leaves the
+  conversation unchanged. `can_continue` lets the application check first.
+- `continue` is otherwise a run. What this specification says about `run` applies
+  to it, including streaming, hooks, compaction triggers, usage, tracing, logging
+  and what a failure keeps (S2.2). It starts with a full iteration limit.
+- Tools whose results are pending are not run again.
+- The library never continues on its own. Whether and when to retry is the
+  application's decision.
+**Relates to:** S2.2 (Agent Loop Execution), S2.6 (Conversation State Management),
+S2.15 (Conversation Resumption), S2.19 (Compaction Triggers), E6.1 (Application
+Controls Execution Flow).
 
 ### S2.18: Conversation Compaction
 
@@ -965,6 +1019,10 @@ the archival callback; an updated Agent.
   read-side cleanup; `messages` (S2.6) on a compacted Agent still round-trips
   through `new_agent_with_history` (S2.15). Compaction cuts only on turn
   boundaries that keep every `tool_use` with its `tool_result`.
+- **Pending tool results stay.** When history ends with pending tool results
+  (S2.6), compaction never replaces that message or the assistant message that
+  requested the tools. The model has not responded to the results yet. The library
+  rejects a strategy's output that would replace either one.
 - **Stale thinking is removed.** Models with preserved thinking (E1) reject a
   thinking block when the messages before it differ from those it was produced
   after, which is what compaction causes. The library therefore removes the

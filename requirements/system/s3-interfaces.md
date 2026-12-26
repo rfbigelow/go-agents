@@ -11,9 +11,9 @@ are Go API surfaces consumed by application code.
 **Consumers:** Agent application developers (G7.2).
 **Key operations:** Create an Agent, configure capabilities, register tools,
 run a conversation, receive streamed responses, learn how each run ended
-(S2.2), read the conversation history in the SDK-native message representation
-(for persistence and resumption per S2.6, S2.15), configure conversation
-compaction (S2.18), and read token usage (S2.20).
+(S2.2), continue after a failed run (S2.22), read the conversation history in
+the SDK-native message representation (for persistence and resumption per S2.6,
+S2.15), configure conversation compaction (S2.18), and read token usage (S2.20).
 **Key characteristics:** Idiomatic Go (context propagation, error returns,
 interfaces). Progressive disclosure — simple use cases require minimal
 configuration.
@@ -86,7 +86,8 @@ library provides ready-made implementations (S2.21 — hybrid summarization and
 sliding-window truncation); applications can implement the interface directly for
 custom behavior. A summarizing strategy receives the Agent's Completer (S2.14) to
 generate the summary. The strategy must preserve the five resumption invariants
-(S2.15) and the committed-state invariant (S2.6). It need not handle thinking
+(S2.15) and the committed-state invariant (S2.6), and must not replace pending
+tool results or the message that requested them (S2.18). It need not handle thinking
 blocks: the library removes those the compaction makes stale (S2.18).
 
 ## External System Interface

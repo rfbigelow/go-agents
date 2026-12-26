@@ -9,7 +9,8 @@ import (
 // HistoryValidationError is returned by NewAgentWithHistory when the
 // supplied history violates one of the five S2.15 resumption invariants:
 //
-//  1. The history is empty, or ends with an assistant message.
+//  1. The history is empty, ends with an assistant message, or ends with
+//     pending tool results: a user message holding only tool_result blocks.
 //  2. User and assistant messages alternate, starting with a user message.
 //  3. Every assistant tool_use block has a matching tool_result block (by
 //     tool-use ID) in the immediately following user message.
@@ -42,6 +43,8 @@ func (e *HistoryValidationError) Error() string {
 // The history is validated against the five S2.15 resumption invariants;
 // on violation the constructor returns a *HistoryValidationError and no
 // Agent. An empty (or nil) history is valid and equivalent to NewAgent.
+// If the history ends with pending tool results, as it can after a failed
+// run, call [Agent.Continue] to let the model respond to them.
 //
 // Resumption is for top-level Agents only: sub-agents retain live
 // instances within a parent run (S2.11) and are not constructed from
@@ -69,7 +72,7 @@ func validateHistory(history []anthropic.MessageParam) error {
 	}
 
 	// Rules 1 and 2: user/assistant alternation from a user start, ending
-	// with an assistant message.
+	// with an assistant message or pending tool results.
 	for i, msg := range history {
 		role := messageRole(msg)
 		switch role {
@@ -93,10 +96,10 @@ func validateHistory(history []anthropic.MessageParam) error {
 			}
 		}
 	}
-	if last := history[len(history)-1]; messageRole(last) != roleAssistant {
+	if last := history[len(history)-1]; messageRole(last) != roleAssistant && !endsWithPendingToolResults(history) {
 		return &HistoryValidationError{
 			Rule: 1, MessageIndex: len(history) - 1,
-			Detail: "history must end with an assistant message",
+			Detail: "history must end with an assistant message or a user message with only tool results",
 		}
 	}
 

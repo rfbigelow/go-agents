@@ -70,3 +70,42 @@ func withoutToolUse(m anthropic.MessageParam) (anthropic.MessageParam, int) {
 	}
 	return withContent(m, kept), removed
 }
+
+// endsWithPendingToolResults reports whether the last of msgs is a user
+// message holding only tool_result blocks: the tools have run, but the
+// model has not responded to them (S2.6).
+func endsWithPendingToolResults(msgs []anthropic.MessageParam) bool {
+	if len(msgs) == 0 {
+		return false
+	}
+	last := msgs[len(msgs)-1]
+	content := messageContent(last)
+	if messageRole(last) != roleUser || len(content) == 0 {
+		return false
+	}
+	for _, b := range content {
+		if b.OfToolResult == nil {
+			return false
+		}
+	}
+	return true
+}
+
+// withUserText returns msgs with text added as the user's next message. If
+// msgs ends with pending tool results, the text joins them in the same
+// message: roles must alternate, and the API requires the results to come
+// first (S2.6). msgs is not modified.
+func withUserText(msgs []anthropic.MessageParam, text string) []anthropic.MessageParam {
+	out := make([]anthropic.MessageParam, len(msgs), len(msgs)+1)
+	copy(out, msgs)
+	block := anthropic.NewTextBlock(text)
+	if !endsWithPendingToolResults(msgs) {
+		return append(out, anthropic.NewUserMessage(block))
+	}
+	last := out[len(out)-1]
+	results := messageContent(last)
+	blocks := make([]anthropic.ContentBlockParamUnion, 0, len(results)+1)
+	blocks = append(append(blocks, results...), block)
+	out[len(out)-1] = withContent(last, blocks)
+	return out
+}

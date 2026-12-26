@@ -43,6 +43,7 @@ are not required for a viable first release.
 - **S2.19** — Compaction triggers
 - **S2.20** — Token usage reporting
 - **S2.21** — Library-provided compaction strategies
+- **S2.22** — Continuing a run
 
 ### Could
 
@@ -69,6 +70,8 @@ No requirements currently at this level.
   invoked as a tool).
 - S2.15 (conversation resumption) depends on S2.1 (agent creation) and S2.6
   (conversation state).
+- S2.22 (continuing a run) depends on S2.2 (agent loop), S2.6 (conversation
+  state) and S2.15 (conversation resumption).
 - S2.16 (effort) depends on S2.1 (agent creation) and S2.14 (Completer); it
   is independent of S2.9 (extended thinking) and applies whether or not
   thinking is configured.

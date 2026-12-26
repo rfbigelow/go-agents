@@ -14,7 +14,7 @@ import (
 // callback panics (S2.8). Unlike a tool-execution panic — which is
 // recovered per call and surfaced to the LLM as an error result — a
 // broken approval gate is fatal to the run: no tools in the batch
-// execute, and the partial turn is rolled back so conversation state is
+// execute, and the partial turn is not committed, so conversation state is
 // preserved up to the last completed turn. The recovered value is
 // preserved verbatim; if it is an error value, Unwrap exposes it.
 type ApprovalPanicError struct {
@@ -96,7 +96,7 @@ func (r *ToolRegistry) dispatch(ctx context.Context, calls []ToolCall, log *slog
 
 	// Sequential approval pass for HITL-flagged tools so callbacks don't
 	// interleave in the UI layer. A callback panic aborts the whole
-	// dispatch before any tool executes (S2.8) — the run rolls back the
+	// dispatch before any tool executes (S2.8) — the run drops the
 	// partial turn rather than continuing behind a broken approval gate.
 	for i := range slots {
 		if !slots[i].known || !slots[i].tool.HITL {

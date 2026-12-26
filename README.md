@@ -78,6 +78,18 @@ after an API error. A response that was cut off (`max_tokens`) or refused
 a finished answer. The result also has the final response's `Text`, its
 `StopReason`, and, for a refusal, `StopDetails`.
 
+If `Run` fails after tools have run, their results stay in the conversation. Call
+`Continue` to let the model go on from them, or `Run` to add a new message:
+
+```go
+if err != nil && a.CanContinue() {
+	result, err = a.Continue(ctx, handler)
+}
+```
+
+This also works for a conversation that you saved and reloaded with
+`NewAgentWithHistory`.
+
 ## Installation
 
 ```

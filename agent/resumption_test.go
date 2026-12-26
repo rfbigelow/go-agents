@@ -255,6 +255,22 @@ func TestNewAgentWithHistory_RejectsMalformedHistory(t *testing.T) {
 			wantRule: 1,
 		},
 		{
+			name: "ends with text after tool results",
+			history: []anthropic.MessageParam{
+				userText("q"),
+				anthropic.NewAssistantMessage(anthropic.NewToolUseBlock("t1", map[string]any{}, "echo")),
+				anthropic.NewUserMessage(anthropic.NewToolResultBlock("t1", "ok", false), anthropic.NewTextBlock("more")),
+			},
+			wantRule: 1,
+		},
+		{
+			name: "ends with empty user message",
+			history: []anthropic.MessageParam{
+				userText("q"), assistantText("a"), anthropic.NewUserMessage(),
+			},
+			wantRule: 1,
+		},
+		{
 			name: "begins with assistant message",
 			history: []anthropic.MessageParam{
 				assistantText("a"),
