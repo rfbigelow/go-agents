@@ -69,6 +69,17 @@ the LLM. The agent loop continues.
 result, and continues the agent loop. Other concurrent tool calls are
 unaffected.
 
+### S6.40: Tool Call Not Run
+
+**Verifies:** S2.2, S2.6
+**Method:** Test with mocked API responses that contain `tool_use` blocks but
+stop for a reason other than tool use (e.g., max_tokens, refusal).
+**Pass condition:** The tool is not executed. The committed response has no
+`tool_use` blocks and keeps its text and thinking blocks; a response that
+contained only tool calls is committed as placeholder text. A following `run`
+sends no unanswered `tool_use`, and `messages` is accepted by
+`new_agent_with_history`. A warning is logged.
+
 ### S6.8: API Error Propagation
 
 **Verifies:** S2.2, S2.7, S4.1 (API error)
@@ -551,11 +562,11 @@ log entries.
 | Requirement | Verified by |
 |-------------|-------------|
 | S2.1 | S6.1, S6.15 |
-| S2.2 | S6.1, S6.3, S6.4, S6.8, S6.15 |
+| S2.2 | S6.1, S6.3, S6.4, S6.8, S6.15, S6.40 |
 | S2.3 | S6.1, S6.15, S6.35 |
 | S2.4 | S6.2, S6.21, S6.15, S6.23 |
 | S2.5 | S6.2, S6.5, S6.6, S6.7, S6.18, S6.19, S6.20, S6.15, S6.23 |
-| S2.6 | S6.1, S6.15, S6.24 (round-trip rule) |
+| S2.6 | S6.1, S6.15, S6.24 (round-trip rule), S6.40 |
 | S2.7 | S6.8, S6.9 |
 | S2.8 | S6.18, S6.19, S6.20, S6.21, S6.22, S6.23, S6.28, S6.34, S6.39 |
 | S2.9 | S6.25 |

@@ -28,6 +28,7 @@ type scriptedResponse struct {
 	OutputTokens             int64 // 0 means the default of 5
 	CacheCreationInputTokens int64
 	CacheReadInputTokens     int64
+	StopReason               anthropic.StopReason // "" derives it from ToolCalls
 }
 
 type scriptedToolCall struct {
@@ -129,6 +130,9 @@ func (m *mockCompleter) buildStream(r scriptedResponse) *EventStream {
 		msg.StopReason = anthropic.StopReasonToolUse
 	} else {
 		msg.StopReason = anthropic.StopReasonEndTurn
+	}
+	if r.StopReason != "" {
+		msg.StopReason = r.StopReason
 	}
 
 	// Round-trip through JSON so ContentBlockUnion.JSON.raw is populated.

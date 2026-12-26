@@ -7,11 +7,6 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2"
 )
 
-// removedThinkingPlaceholder stands in for the content of an assistant
-// message that held nothing but thinking, since the API rejects empty
-// content and dropping the message would break alternation.
-const removedThinkingPlaceholder = "[no visible response]"
-
 // withoutThinking returns msgs with the thinking and redacted_thinking
 // blocks of every assistant message removed. The input, whose messages
 // may be shared with the application, is not modified.
@@ -33,7 +28,7 @@ func withoutThinking(msgs []anthropic.MessageParam) []anthropic.MessageParam {
 			continue
 		}
 		if len(kept) == 0 {
-			kept = append(kept, anthropic.NewTextBlock(removedThinkingPlaceholder))
+			kept = append(kept, anthropic.NewTextBlock(emptyMessagePlaceholder))
 		}
 		out[i] = withContent(m, kept)
 	}

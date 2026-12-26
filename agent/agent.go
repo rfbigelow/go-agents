@@ -266,9 +266,21 @@ func (a *Agent) Run(ctx context.Context, message string, handler EventHandler) e
 				response.Usage.CacheReadInputTokens
 		}
 
-		a.conversation.Append(response.ToParam())
-
 		if response.StopReason != anthropic.StopReasonToolUse {
+			// The run ends here, so any tool calls in the response (e.g.
+			// one cut off by max_tokens) will never be answered. Commit
+			// the response without them (S2.6).
+			msg, removed := withoutToolUse(response.ToParam())
+			if removed > 0 {
+				a.log.WarnContext(ctx, "removed tool calls that were not run",
+					logArgs(ctx,
+						"stop_reason", string(response.StopReason),
+						"tool_count", removed,
+						"turn", turn,
+					)...,
+				)
+			}
+			a.conversation.Append(msg)
 			a.log.InfoContext(ctx, "run completed",
 				logArgs(ctx,
 					"stop_reason", string(response.StopReason),
@@ -281,6 +293,8 @@ func (a *Agent) Run(ctx context.Context, message string, handler EventHandler) e
 			)
 			return nil
 		}
+
+		a.conversation.Append(response.ToParam())
 
 		calls := extractToolCalls(response)
 		if len(calls) == 0 {
