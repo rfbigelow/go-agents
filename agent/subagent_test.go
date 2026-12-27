@@ -23,7 +23,8 @@ func callSubAgent(t *testing.T, tool Tool, args string, handler EventHandler, ap
 		approval:      approval,
 		depth:         0,
 	})
-	return tool.Execute(ctx, json.RawMessage(args))
+	content, err := tool.Execute(ctx, json.RawMessage(args))
+	return ToolResult{Content: content}.Text(), err
 }
 
 func TestSubAgent_OneShot_ReturnsFinalMessage(t *testing.T) {
@@ -356,9 +357,9 @@ func TestSubAgent_HITLPropagation(t *testing.T) {
 	mustRegister(t, childReg, Tool{
 		Name: "danger",
 		HITL: true,
-		Execute: func(context.Context, json.RawMessage) (string, error) {
+		Execute: func(context.Context, json.RawMessage) ([]ToolContent, error) {
 			hitlExecuted = true
-			return "did it", nil
+			return TextContent("did it"), nil
 		},
 	})
 
@@ -441,9 +442,9 @@ func newPanicGateSubAgent(t *testing.T, def SubAgentDefinition, executed *bool) 
 	mustRegister(t, childReg, Tool{
 		Name: "danger",
 		HITL: true,
-		Execute: func(context.Context, json.RawMessage) (string, error) {
+		Execute: func(context.Context, json.RawMessage) ([]ToolContent, error) {
 			*executed = true
-			return "did it", nil
+			return TextContent("did it"), nil
 		},
 	})
 	child := &mockCompleter{

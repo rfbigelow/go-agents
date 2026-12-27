@@ -430,6 +430,11 @@ distinct from a malfunction.
   `Synthesized: true` flag so observers can distinguish executed results
   from synthesized ones. The flag is sticky — a subsequent `Modify` at
   `PostToolUse` does not clear it.
+- A tool result in an event or decision carries all of its content blocks (S2.5),
+  not only the text, so a hook that enforces a policy can inspect everything the
+  model would receive. `Modify` at `PostToolUse` replaces the whole content: blocks
+  that the hook leaves out are not sent. The library offers a way to read only the
+  text of a result.
 - On `Abort`, the loop returns the reason carried by the `Abort` decision,
   wrapped to identify it as a hook-requested abort. Conversation state is
   preserved up to the last completed turn, matching the HITL panic
@@ -755,6 +760,8 @@ and implementation function. Optionally, an approval callback.
 must conform to the format expected by the Anthropic tool-use protocol; the
 library's tool definition wraps the Anthropic Go SDK's native input-schema
 type (E2.2) rather than defining its own schema representation (see S3.2).
+The execution function returns content blocks, also in the SDK's native type, so a
+tool can give the model text, images, documents or search results (S2.5).
 If any tool is registered with the HITL flag, the registry must have an
 approval callback registered — otherwise registration fails (fail-fast).
 **Relates to:** S1.3 (Tool Registry), S2.8 (HITL).
@@ -780,7 +787,26 @@ recovered and reported as error tool results, with details logged (S2.13).
 Tool executions inherit the `context.Context` of the enclosing `run`; the
 library does not impose per-tool timeouts, leaving lifecycle control to the
 consuming application.
-**Relates to:** S1.3 (Tool Registry), S2.2 (Agent Loop), S2.8 (HITL).
+
+Result content follows these rules:
+- **Rich content.** A successful result carries the content blocks the tool returned,
+  unchanged and in order. A result may have no content.
+- **Error results are text only.** The API rejects other blocks in them. If a hook
+  (S2.10) marks a result that has other blocks as an error, the library keeps its
+  text, removes the other blocks and adds a note for the model that it did so.
+- **Invalid content becomes an error result.** The library replaces a successful
+  result with an error result that gives the reason if a block has no content type
+  set, or if search results are mixed with other types of block. A completed tool
+  turn is kept when the next LLM call fails (S2.2), so content that the API rejects
+  would make every later call fail too.
+- **When the rules apply.** The library applies them once, after the `PostToolUse`
+  hook (S2.10) and before the result is added to conversation state. They therefore
+  cover results from tools and from hooks. Each correction is logged (S2.13).
+- **Other API limits are the application's responsibility**, such as image size,
+  supported media types, the same citation setting on all search results, and the
+  number of cache control breakpoints that tools set themselves.
+**Relates to:** S1.3 (Tool Registry), S2.2 (Agent Loop), S2.8 (HITL), S2.10
+(Deterministic Logic), S2.21 (Library-Provided Compaction Strategies).
 
 ### Tool Registry ADT Stub
 
@@ -1177,6 +1203,11 @@ Completer (S2.14) and model.
   reason, and history is unchanged. A custom strategy can return the same error.
   The strategy's output limit is configurable; its default leaves room for
   thinking, which counts toward it.
+- **Rich tool results are summarized from their text.** The summary request includes
+  the text of text blocks, search results and plain-text documents, with the title
+  and source of search results and the title of documents. Every other block, such as
+  an image or a PDF, is represented by a placeholder that names its type, so that the
+  summary can mention it. The block itself is not sent.
 - **Sliding-window truncation.** Drops the oldest turns, cutting only on safe
   boundaries (S2.18), keeping a fixed recent window. It is deterministic, makes
   no LLM call, and may run transiently (S2.18) when its window advances in

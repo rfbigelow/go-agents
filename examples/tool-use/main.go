@@ -77,8 +77,8 @@ func registerTools(r *agent.ToolRegistry) {
 		InputSchema: anthropic.ToolInputSchemaParam{
 			Properties: map[string]any{},
 		},
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
-			return time.Now().Format(time.RFC3339), nil
+		Execute: func(_ context.Context, _ json.RawMessage) ([]agent.ToolContent, error) {
+			return agent.TextContent(time.Now().Format(time.RFC3339)), nil
 		},
 	}); err != nil {
 		panic(err)
@@ -96,18 +96,18 @@ func registerTools(r *agent.ToolRegistry) {
 			},
 			Required: []string{"expression"},
 		},
-		Execute: func(_ context.Context, args json.RawMessage) (string, error) {
+		Execute: func(_ context.Context, args json.RawMessage) ([]agent.ToolContent, error) {
 			var in struct {
 				Expression string `json:"expression"`
 			}
 			if err := json.Unmarshal(args, &in); err != nil {
-				return "", fmt.Errorf("invalid arguments: %w", err)
+				return nil, fmt.Errorf("invalid arguments: %w", err)
 			}
 			v, err := evalExpr(in.Expression)
 			if err != nil {
-				return "", err
+				return nil, err
 			}
-			return strconv.FormatFloat(v, 'f', -1, 64), nil
+			return agent.TextContent(strconv.FormatFloat(v, 'f', -1, 64)), nil
 		},
 	}); err != nil {
 		panic(err)

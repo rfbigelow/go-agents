@@ -112,7 +112,7 @@ func TestAgent_RunResult_FinalResponseTextOnly(t *testing.T) {
 	registry := NewToolRegistry()
 	mustRegister(t, registry, Tool{
 		Name:    "echo",
-		Execute: func(context.Context, json.RawMessage) (string, error) { return "ok", nil },
+		Execute: func(context.Context, json.RawMessage) ([]ToolContent, error) { return TextContent("ok"), nil },
 	})
 	mock := &mockCompleter{responses: []scriptedResponse{
 		{Text: "Let me check.", ToolCalls: []scriptedToolCall{{ID: "t1", Name: "echo", Input: json.RawMessage(`{}`)}}},
@@ -184,7 +184,7 @@ func TestAgent_RunResult_EmptyOnError(t *testing.T) {
 			registry := NewToolRegistry()
 			mustRegister(t, registry, Tool{
 				Name:    "echo",
-				Execute: func(context.Context, json.RawMessage) (string, error) { return "ok", nil },
+				Execute: func(context.Context, json.RawMessage) ([]ToolContent, error) { return TextContent("ok"), nil },
 			})
 			a := NewAgent(tt.mock, registry, Config{Model: subTestModel, MaxTokens: 100, MaxIterations: tt.iters})
 			a.SetHooks(tt.hooks)

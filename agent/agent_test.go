@@ -237,9 +237,9 @@ func TestAgent_ToolLoop_Happy(t *testing.T) {
 	var toolCalled bool
 	mustRegister(t, registry, Tool{
 		Name: "get_time",
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
 			toolCalled = true
-			return "13:37", nil
+			return TextContent("13:37"), nil
 		},
 	})
 
@@ -285,14 +285,14 @@ func TestAgent_ToolLoop_ParallelBatch(t *testing.T) {
 	registry := NewToolRegistry()
 	mustRegister(t, registry, Tool{
 		Name: "a",
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
-			return "A", nil
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
+			return TextContent("A"), nil
 		},
 	})
 	mustRegister(t, registry, Tool{
 		Name: "b",
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
-			return "B", nil
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
+			return TextContent("B"), nil
 		},
 	})
 
@@ -322,8 +322,8 @@ func TestAgent_ToolLoop_MaxIterations(t *testing.T) {
 	registry := NewToolRegistry()
 	mustRegister(t, registry, Tool{
 		Name: "loop",
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
-			return "again", nil
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
+			return TextContent("again"), nil
 		},
 	})
 
@@ -377,8 +377,8 @@ func TestAgent_ToolLoop_MidLoopErrorNoRollback(t *testing.T) {
 	registry := NewToolRegistry()
 	mustRegister(t, registry, Tool{
 		Name: "ok",
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
-			return "fine", nil
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
+			return TextContent("fine"), nil
 		},
 	})
 
@@ -419,9 +419,9 @@ func TestAgent_HITLApprovalPanic_RollsBackPartialTurn(t *testing.T) {
 	mustRegister(t, registry, Tool{
 		Name: "sensitive",
 		HITL: true,
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
 			executed = true
-			return "", nil
+			return TextContent(""), nil
 		},
 	})
 
@@ -489,8 +489,8 @@ func TestAgent_HITLApprovalPanic_PreservesCompletedRuns(t *testing.T) {
 	mustRegister(t, registry, Tool{
 		Name: "sensitive",
 		HITL: true,
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
-			return "done", nil
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
+			return TextContent("done"), nil
 		},
 	})
 
@@ -635,8 +635,8 @@ func TestAgent_Thinking_MultiTurnPreservation(t *testing.T) {
 	registry := NewToolRegistry()
 	mustRegister(t, registry, Tool{
 		Name: "ping",
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
-			return "pong", nil
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
+			return TextContent("pong"), nil
 		},
 	})
 
@@ -882,11 +882,11 @@ func TestAgent_PromptCaching_BreakpointPlacement(t *testing.T) {
 		registry := NewToolRegistry()
 		mustRegister(t, registry, Tool{
 			Name:    "tool_a",
-			Execute: func(_ context.Context, _ json.RawMessage) (string, error) { return "", nil },
+			Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) { return TextContent(""), nil },
 		})
 		mustRegister(t, registry, Tool{
 			Name:    "tool_b",
-			Execute: func(_ context.Context, _ json.RawMessage) (string, error) { return "", nil },
+			Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) { return TextContent(""), nil },
 		})
 		a := NewAgent(mock, registry, Config{
 			Model: "claude-sonnet-4-5", MaxTokens: 100, System: "You are helpful.",
@@ -938,7 +938,7 @@ func TestAgent_PromptCaching_BreakpointPlacement(t *testing.T) {
 		registry := NewToolRegistry()
 		mustRegister(t, registry, Tool{
 			Name:    "tool_a",
-			Execute: func(_ context.Context, _ json.RawMessage) (string, error) { return "", nil },
+			Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) { return TextContent(""), nil },
 		})
 		a := NewAgent(mock, registry, Config{
 			Model: "claude-sonnet-4-5", MaxTokens: 100,
@@ -981,7 +981,7 @@ func TestAgent_PromptCaching_Disabled(t *testing.T) {
 	registry := NewToolRegistry()
 	mustRegister(t, registry, Tool{
 		Name:    "tool_a",
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) { return "", nil },
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) { return TextContent(""), nil },
 	})
 	a := NewAgent(mock, registry, Config{
 		Model: "claude-sonnet-4-5", MaxTokens: 100, System: "You are helpful.",
@@ -1056,7 +1056,7 @@ func TestAgent_PromptCaching_ConversationBreakpoint(t *testing.T) {
 		registry := NewToolRegistry()
 		mustRegister(t, registry, Tool{
 			Name:    "ping",
-			Execute: func(_ context.Context, _ json.RawMessage) (string, error) { return "pong", nil },
+			Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) { return TextContent("pong"), nil },
 		})
 
 		mock := &mockCompleter{

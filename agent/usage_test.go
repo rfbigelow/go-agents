@@ -14,8 +14,8 @@ func TestAgent_Usage_PerRunMatchesMockedResponses(t *testing.T) {
 	registry := NewToolRegistry()
 	mustRegister(t, registry, Tool{
 		Name: "get_time",
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
-			return "13:37", nil
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
+			return TextContent("13:37"), nil
 		},
 	})
 

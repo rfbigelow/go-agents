@@ -117,9 +117,9 @@ func TestPreLLMCall_Substitute_ToolUse(t *testing.T) {
 	var toolCalled bool
 	mustRegister(t, registry, Tool{
 		Name: "ping",
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
 			toolCalled = true
-			return "pong", nil
+			return TextContent("pong"), nil
 		},
 	})
 
@@ -204,8 +204,8 @@ func TestPreLLMCall_Abort_MidLoopKeepsCompletedTurn(t *testing.T) {
 	registry := NewToolRegistry()
 	mustRegister(t, registry, Tool{
 		Name: "ok",
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
-			return "fine", nil
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
+			return TextContent("fine"), nil
 		},
 	})
 
@@ -249,9 +249,9 @@ func TestPreToolUse_Continue(t *testing.T) {
 	var receivedArgs json.RawMessage
 	mustRegister(t, registry, Tool{
 		Name: "echo",
-		Execute: func(_ context.Context, args json.RawMessage) (string, error) {
+		Execute: func(_ context.Context, args json.RawMessage) ([]ToolContent, error) {
 			receivedArgs = args
-			return "ran", nil
+			return TextContent("ran"), nil
 		},
 	})
 
@@ -288,9 +288,9 @@ func TestPreToolUse_Modify(t *testing.T) {
 	var receivedArgs json.RawMessage
 	mustRegister(t, registry, Tool{
 		Name: "echo",
-		Execute: func(_ context.Context, args json.RawMessage) (string, error) {
+		Execute: func(_ context.Context, args json.RawMessage) ([]ToolContent, error) {
 			receivedArgs = args
-			return "ran", nil
+			return TextContent("ran"), nil
 		},
 	})
 
@@ -331,9 +331,9 @@ func TestPreToolUse_Substitute_BypassesHITL(t *testing.T) {
 	mustRegister(t, registry, Tool{
 		Name: "sensitive",
 		HITL: true,
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
 			t.Fatal("tool Execute must not be invoked when PreToolUse returns Substitute")
-			return "", nil
+			return TextContent(""), nil
 		},
 	})
 
@@ -348,7 +348,7 @@ func TestPreToolUse_Substitute_BypassesHITL(t *testing.T) {
 	a.SetHooks(HookBundle{
 		PreToolUse: PreToolUseHookFunc(func(_ context.Context, _ PreToolUseEvent) (PreToolUseDecision, error) {
 			return PreToolUseSubstitute{Result: ToolResult{
-				Content: "synthetic",
+				Content: TextContent("synthetic"),
 			}}, nil
 		}),
 	})
@@ -389,9 +389,9 @@ func TestPreToolUse_Abort_BypassesHITL(t *testing.T) {
 	mustRegister(t, registry, Tool{
 		Name: "sensitive",
 		HITL: true,
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
 			t.Fatal("tool Execute must not be invoked when PreToolUse returns Abort")
-			return "", nil
+			return TextContent(""), nil
 		},
 	})
 
@@ -442,9 +442,9 @@ func TestPreToolUse_HITLOrdering_ContinueRunsApproval(t *testing.T) {
 	mustRegister(t, registry, Tool{
 		Name: "sensitive",
 		HITL: true,
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
 			executed = true
-			return "ran", nil
+			return TextContent("ran"), nil
 		},
 	})
 
@@ -485,8 +485,8 @@ func TestPostToolUse_Continue(t *testing.T) {
 	registry := NewToolRegistry()
 	mustRegister(t, registry, Tool{
 		Name: "echo",
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
-			return "raw", nil
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
+			return TextContent("raw"), nil
 		},
 	})
 
@@ -510,8 +510,8 @@ func TestPostToolUse_Continue(t *testing.T) {
 		t.Fatalf("Run failed: %v", err)
 	}
 
-	if seenEvent.Result.Content != "raw" {
-		t.Errorf("hook saw Result.Content = %q, want %q", seenEvent.Result.Content, "raw")
+	if seenEvent.Result.Text() != "raw" {
+		t.Errorf("hook saw Result.Content = %q, want %q", seenEvent.Result.Text(), "raw")
 	}
 	if seenEvent.Synthesized {
 		t.Errorf("hook saw Synthesized=true, want false (no PreToolUse Substitute)")
@@ -529,8 +529,8 @@ func TestPostToolUse_Modify(t *testing.T) {
 	registry := NewToolRegistry()
 	mustRegister(t, registry, Tool{
 		Name: "echo",
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
-			return "raw-secret", nil
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
+			return TextContent("raw-secret"), nil
 		},
 	})
 
@@ -544,7 +544,7 @@ func TestPostToolUse_Modify(t *testing.T) {
 
 	a.SetHooks(HookBundle{
 		PostToolUse: PostToolUseHookFunc(func(_ context.Context, ev PostToolUseEvent) (PostToolUseDecision, error) {
-			return PostToolUseModify{Result: ToolResult{Content: "redacted"}}, nil
+			return PostToolUseModify{Result: ToolResult{Content: TextContent("redacted")}}, nil
 		}),
 	})
 
@@ -566,8 +566,8 @@ func TestPostToolUse_Abort(t *testing.T) {
 	registry := NewToolRegistry()
 	mustRegister(t, registry, Tool{
 		Name: "echo",
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
-			return "raw", nil
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
+			return TextContent("raw"), nil
 		},
 	})
 
@@ -614,9 +614,9 @@ func TestPostToolUse_SynthesizedFlagSet(t *testing.T) {
 	registry := NewToolRegistry()
 	mustRegister(t, registry, Tool{
 		Name: "tool",
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
 			t.Fatal("Execute must not run when PreToolUse substitutes")
-			return "", nil
+			return TextContent(""), nil
 		},
 	})
 
@@ -631,7 +631,7 @@ func TestPostToolUse_SynthesizedFlagSet(t *testing.T) {
 	var post PostToolUseEvent
 	a.SetHooks(HookBundle{
 		PreToolUse: PreToolUseHookFunc(func(_ context.Context, _ PreToolUseEvent) (PreToolUseDecision, error) {
-			return PreToolUseSubstitute{Result: ToolResult{Content: "synthetic"}}, nil
+			return PreToolUseSubstitute{Result: ToolResult{Content: TextContent("synthetic")}}, nil
 		}),
 		PostToolUse: PostToolUseHookFunc(func(_ context.Context, ev PostToolUseEvent) (PostToolUseDecision, error) {
 			post = ev
@@ -646,8 +646,8 @@ func TestPostToolUse_SynthesizedFlagSet(t *testing.T) {
 	if !post.Synthesized {
 		t.Error("PostToolUse event must carry Synthesized=true after PreToolUse Substitute")
 	}
-	if post.Result.Content != "synthetic" {
-		t.Errorf("post.Result.Content = %q, want %q", post.Result.Content, "synthetic")
+	if post.Result.Text() != "synthetic" {
+		t.Errorf("post.Result.Content = %q, want %q", post.Result.Text(), "synthetic")
 	}
 }
 
@@ -662,15 +662,15 @@ func TestPostToolUse_SynthesizedStickyAcrossModify(t *testing.T) {
 	registry := NewToolRegistry()
 	mustRegister(t, registry, Tool{
 		Name: "executed",
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
-			return "real", nil
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
+			return TextContent("real"), nil
 		},
 	})
 	mustRegister(t, registry, Tool{
 		Name: "subbed",
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
 			t.Fatal("subbed.Execute must not run")
-			return "", nil
+			return TextContent(""), nil
 		},
 	})
 
@@ -698,14 +698,14 @@ func TestPostToolUse_SynthesizedStickyAcrossModify(t *testing.T) {
 	a.SetHooks(HookBundle{
 		PreToolUse: PreToolUseHookFunc(func(_ context.Context, ev PreToolUseEvent) (PreToolUseDecision, error) {
 			if ev.Call.Name == "subbed" {
-				return PreToolUseSubstitute{Result: ToolResult{Content: "synth-content"}}, nil
+				return PreToolUseSubstitute{Result: ToolResult{Content: TextContent("synth-content")}}, nil
 			}
 			return PreToolUseContinue{}, nil
 		}),
 		PostToolUse: PostToolUseHookFunc(func(_ context.Context, ev PostToolUseEvent) (PostToolUseDecision, error) {
 			post = append(post, observed{toolName: ev.Call.Name, synthesized: ev.Synthesized})
 			// Modify both — the flag must not be derived from whether we Modify.
-			return PostToolUseModify{Result: ToolResult{Content: "modified-" + ev.Result.Content}}, nil
+			return PostToolUseModify{Result: ToolResult{Content: TextContent("modified-" + ev.Result.Text())}}, nil
 		}),
 	})
 
@@ -806,8 +806,8 @@ func agentForHookKind(t *testing.T, logger *slog.Logger) *Agent {
 	registry := NewToolRegistry()
 	mustRegister(t, registry, Tool{
 		Name: "echo",
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
-			return "ok", nil
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
+			return TextContent("ok"), nil
 		},
 	})
 	mock := &mockCompleter{

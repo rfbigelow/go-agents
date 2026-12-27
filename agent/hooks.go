@@ -36,10 +36,14 @@ type HookBundle struct {
 	PostToolUse PostToolUseHook
 }
 
-// ToolResult is the per-call outcome carried into and out of PostToolUse,
-// and the payload of a PreToolUse Substitute decision. Mirrors the
-// per-call shape that flows from the Tool Registry back into the agentic
-// loop's tool_result block.
+// ToolResult is the outcome of one tool call: what the Tool Registry's
+// dispatch produces, what is carried into and out of PostToolUse, and the
+// payload of a PreToolUse Substitute decision. After PostToolUse it becomes
+// the tool_result block sent to the LLM.
+//
+// A hook that redacts or filters results must check every block of Content.
+// Text covers text blocks only, so search results and documents, which also
+// carry text, and images would get past a hook that relies on it.
 type ToolResult struct {
 	// ID is the tool_use_id this result corresponds to. On a
 	// PostToolUseEvent it is the originating ToolCall.ID. When supplied
@@ -49,9 +53,13 @@ type ToolResult struct {
 	// can correlate the result.
 	ID string
 
-	// Content is the textual result the LLM will see in the tool_result
-	// block.
-	Content string
+	// Content is what the LLM will see in the tool_result block. It may
+	// hold images, documents and search results as well as text, and may be
+	// empty. Search results can't be mixed with other blocks, and an error
+	// result can only contain text: after PostToolUse, the agent replaces
+	// or corrects a result that breaks these rules (S2.5). Use TextContent
+	// to set plain text and Text to read it.
+	Content []ToolContent
 
 	// IsError indicates that the tool result represents a failure (the
 	// tool errored, panicked, was denied, or is unknown). The LLM uses
@@ -229,7 +237,8 @@ type PostToolUseContinue struct{}
 
 func (PostToolUseContinue) isPostToolUseDecision() {}
 
-// PostToolUseModify forwards a rewritten result to the LLM. The
+// PostToolUseModify forwards a rewritten result to the LLM. Its Content
+// replaces the original in full: blocks left out are not sent. The
 // Synthesized flag from the event is preserved on observability outputs
 // even after a Modify (the flag is sticky).
 type PostToolUseModify struct {

@@ -22,9 +22,10 @@ type Tool struct {
 // ToolFunc is the execution signature for a tool. The ctx carries
 // cancellation and OTEL span propagation from Agent.Run. The args are the
 // raw JSON input from the LLM; the tool decodes them into whatever type
-// and validator it prefers. A non-nil error is reported to the LLM as an
-// error tool_result.
-type ToolFunc func(ctx context.Context, args json.RawMessage) (string, error)
+// and validator it prefers. The returned content blocks are what the model
+// sees; use TextContent for plain text. A non-nil error is reported to the
+// LLM as an error tool_result, and the content is ignored.
+type ToolFunc func(ctx context.Context, args json.RawMessage) ([]ToolContent, error)
 
 // ToolCall is the decoded tool-use request handed to the approval callback
 // and used internally by dispatch. Library-defined so callbacks never touch
@@ -40,15 +41,6 @@ type ToolCall struct {
 // non-nil error, denies the call — the tool is not executed and an error
 // tool_result is sent to the LLM so it can adapt.
 type ApprovalCallback func(ctx context.Context, call ToolCall) (bool, error)
-
-// toolResult is the per-call outcome produced by dispatch. It is not
-// exported — only Agent.Run consumes it, converting each entry into an
-// anthropic.NewToolResultBlock for the next conversation turn.
-type toolResult struct {
-	ID      string
-	Content string
-	IsError bool
-}
 
 // Registration errors.
 var (

@@ -245,14 +245,12 @@ func renderTranscript(msgs []anthropic.MessageParam) string {
 	return sb.String()
 }
 
-// renderToolResult extracts the text of a tool_result block's content
-// for the transcript.
+// renderToolResult renders a tool_result block's content for the
+// transcript, with placeholders for blocks such as images (S2.21).
 func renderToolResult(tr *anthropic.ToolResultBlockParam) string {
-	var sb strings.Builder
-	for _, c := range tr.Content {
-		if c.OfText != nil {
-			sb.WriteString(c.OfText.Text)
-		}
+	parts := make([]string, len(tr.Content))
+	for i, c := range tr.Content {
+		parts[i] = transcript(c)
 	}
-	return sb.String()
+	return strings.Join(parts, "\n")
 }

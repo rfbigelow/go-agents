@@ -122,16 +122,16 @@ func registerTools(r *agent.ToolRegistry) {
 		InputSchema: anthropic.ToolInputSchemaParam{
 			Properties: map[string]any{},
 		},
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
+		Execute: func(_ context.Context, _ json.RawMessage) ([]agent.ToolContent, error) {
 			sentMu.Lock()
 			snapshot := make([]sentMessage, len(sent))
 			copy(snapshot, sent)
 			sentMu.Unlock()
 			out, err := json.Marshal(snapshot)
 			if err != nil {
-				return "", fmt.Errorf("marshal: %w", err)
+				return nil, fmt.Errorf("marshal: %w", err)
 			}
-			return string(out), nil
+			return agent.TextContent(string(out)), nil
 		},
 	}); err != nil {
 		panic(err)
@@ -158,14 +158,14 @@ func registerTools(r *agent.ToolRegistry) {
 			Required: []string{"to", "subject", "body"},
 		},
 		HITL: true,
-		Execute: func(_ context.Context, args json.RawMessage) (string, error) {
+		Execute: func(_ context.Context, args json.RawMessage) ([]agent.ToolContent, error) {
 			var in struct {
 				To      string `json:"to"`
 				Subject string `json:"subject"`
 				Body    string `json:"body"`
 			}
 			if err := json.Unmarshal(args, &in); err != nil {
-				return "", fmt.Errorf("invalid arguments: %w", err)
+				return nil, fmt.Errorf("invalid arguments: %w", err)
 			}
 			sentMu.Lock()
 			nextID++
@@ -177,7 +177,7 @@ func registerTools(r *agent.ToolRegistry) {
 				Body:    in.Body,
 			})
 			sentMu.Unlock()
-			return fmt.Sprintf("sent: id=%d to=%s", id, in.To), nil
+			return agent.TextContent(fmt.Sprintf("sent: id=%d to=%s", id, in.To)), nil
 		},
 	}); err != nil {
 		panic(err)

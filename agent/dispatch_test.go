@@ -28,7 +28,7 @@ func mustRegister(t *testing.T, r *ToolRegistry, tool Tool) {
 
 // mustDispatch runs dispatch and fails the test on a non-nil error —
 // suitable for tests not exercising the approval-panic abort path.
-func mustDispatch(t *testing.T, r *ToolRegistry, ctx context.Context, calls []ToolCall) []toolResult {
+func mustDispatch(t *testing.T, r *ToolRegistry, ctx context.Context, calls []ToolCall) []ToolResult {
 	t.Helper()
 	results, err := r.dispatch(ctx, calls, discardLogger())
 	if err != nil {
@@ -49,8 +49,8 @@ func TestDispatch_UnknownTool(t *testing.T) {
 	if !results[0].IsError {
 		t.Fatalf("expected IsError=true for unknown tool")
 	}
-	if !strings.Contains(results[0].Content, `unknown tool "missing"`) {
-		t.Fatalf("unexpected content: %q", results[0].Content)
+	if !strings.Contains(results[0].Text(), `unknown tool "missing"`) {
+		t.Fatalf("unexpected content: %q", results[0].Text())
 	}
 }
 
@@ -58,8 +58,8 @@ func TestDispatch_Success(t *testing.T) {
 	r := NewToolRegistry()
 	mustRegister(t, r, Tool{
 		Name: "echo",
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
-			return "ok", nil
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
+			return TextContent("ok"), nil
 		},
 	})
 
@@ -68,10 +68,10 @@ func TestDispatch_Success(t *testing.T) {
 	})
 
 	if results[0].IsError {
-		t.Fatalf("unexpected error result: %q", results[0].Content)
+		t.Fatalf("unexpected error result: %q", results[0].Text())
 	}
-	if results[0].Content != "ok" {
-		t.Fatalf("expected content 'ok', got %q", results[0].Content)
+	if results[0].Text() != "ok" {
+		t.Fatalf("expected content 'ok', got %q", results[0].Text())
 	}
 	if results[0].ID != "call_1" {
 		t.Fatalf("expected ID 'call_1', got %q", results[0].ID)
@@ -88,15 +88,15 @@ func TestDispatch_ParallelExecution(t *testing.T) {
 	var reached sync.WaitGroup
 	reached.Add(2)
 
-	blocker := func(_ context.Context, _ json.RawMessage) (string, error) {
+	blocker := func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
 		reached.Done()
 		<-barrier
-		return "done", nil
+		return TextContent("done"), nil
 	}
 	mustRegister(t, r, Tool{Name: "a", Execute: blocker})
 	mustRegister(t, r, Tool{Name: "b", Execute: blocker})
 
-	done := make(chan []toolResult, 1)
+	done := make(chan []ToolResult, 1)
 	go func() {
 		results, _ := r.dispatch(context.Background(), []ToolCall{
 			{ID: "1", Name: "a"},
@@ -116,7 +116,7 @@ func TestDispatch_ParallelExecution(t *testing.T) {
 
 	close(barrier)
 	results := <-done
-	if len(results) != 2 || results[0].Content != "done" || results[1].Content != "done" {
+	if len(results) != 2 || results[0].Text() != "done" || results[1].Text() != "done" {
 		t.Fatalf("unexpected results: %+v", results)
 	}
 }
@@ -125,14 +125,14 @@ func TestDispatch_SiblingIsolation(t *testing.T) {
 	r := NewToolRegistry()
 	mustRegister(t, r, Tool{
 		Name: "ok",
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
-			return "success", nil
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
+			return TextContent("success"), nil
 		},
 	})
 	mustRegister(t, r, Tool{
 		Name: "bad",
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
-			return "", errors.New("kaboom")
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
+			return nil, errors.New("kaboom")
 		},
 	})
 
@@ -142,13 +142,13 @@ func TestDispatch_SiblingIsolation(t *testing.T) {
 		{ID: "c", Name: "ok"},
 	})
 
-	if results[0].IsError || results[0].Content != "success" {
+	if results[0].IsError || results[0].Text() != "success" {
 		t.Fatalf("result 0: %+v", results[0])
 	}
-	if !results[1].IsError || results[1].Content != "kaboom" {
+	if !results[1].IsError || results[1].Text() != "kaboom" {
 		t.Fatalf("result 1: %+v", results[1])
 	}
-	if results[2].IsError || results[2].Content != "success" {
+	if results[2].IsError || results[2].Text() != "success" {
 		t.Fatalf("result 2: %+v", results[2])
 	}
 }
@@ -157,14 +157,14 @@ func TestDispatch_PanicRecovered(t *testing.T) {
 	r := NewToolRegistry()
 	mustRegister(t, r, Tool{
 		Name: "boom",
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
 			panic("tool gone wild")
 		},
 	})
 	mustRegister(t, r, Tool{
 		Name: "ok",
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
-			return "fine", nil
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
+			return TextContent("fine"), nil
 		},
 	})
 
@@ -176,10 +176,10 @@ func TestDispatch_PanicRecovered(t *testing.T) {
 	if !results[0].IsError {
 		t.Fatalf("panic result should be IsError: %+v", results[0])
 	}
-	if !strings.Contains(results[0].Content, "tool gone wild") {
-		t.Fatalf("unexpected panic content: %q", results[0].Content)
+	if !strings.Contains(results[0].Text(), "tool gone wild") {
+		t.Fatalf("unexpected panic content: %q", results[0].Text())
 	}
-	if results[1].IsError || results[1].Content != "fine" {
+	if results[1].IsError || results[1].Text() != "fine" {
 		t.Fatalf("sibling should succeed: %+v", results[1])
 	}
 }
@@ -192,9 +192,9 @@ func TestDispatch_ContextInherited(t *testing.T) {
 	var seen any
 	mustRegister(t, r, Tool{
 		Name: "peek",
-		Execute: func(ctx context.Context, _ json.RawMessage) (string, error) {
+		Execute: func(ctx context.Context, _ json.RawMessage) ([]ToolContent, error) {
 			seen = ctx.Value(key)
-			return "", nil
+			return TextContent(""), nil
 		},
 	})
 
@@ -214,9 +214,9 @@ func TestDispatch_HITLApproved(t *testing.T) {
 	mustRegister(t, r, Tool{
 		Name: "sensitive",
 		HITL: true,
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
 			executed = true
-			return "did the thing", nil
+			return TextContent("did the thing"), nil
 		},
 	})
 
@@ -225,7 +225,7 @@ func TestDispatch_HITLApproved(t *testing.T) {
 	if !executed {
 		t.Fatal("expected tool to execute after approval")
 	}
-	if results[0].IsError || results[0].Content != "did the thing" {
+	if results[0].IsError || results[0].Text() != "did the thing" {
 		t.Fatalf("unexpected result: %+v", results[0])
 	}
 }
@@ -239,9 +239,9 @@ func TestDispatch_HITLDenied(t *testing.T) {
 	mustRegister(t, r, Tool{
 		Name: "sensitive",
 		HITL: true,
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
 			executed = true
-			return "", nil
+			return TextContent(""), nil
 		},
 	})
 
@@ -253,8 +253,8 @@ func TestDispatch_HITLDenied(t *testing.T) {
 	if !results[0].IsError {
 		t.Fatalf("expected IsError for denied call, got %+v", results[0])
 	}
-	if !strings.Contains(results[0].Content, "denied") {
-		t.Fatalf("expected denial message, got %q", results[0].Content)
+	if !strings.Contains(results[0].Text(), "denied") {
+		t.Fatalf("expected denial message, got %q", results[0].Text())
 	}
 }
 
@@ -266,9 +266,9 @@ func TestDispatch_ApprovalPanicAbortsBatch(t *testing.T) {
 		panic("approval gate gone wild")
 	})
 	var executed bool
-	record := func(_ context.Context, _ json.RawMessage) (string, error) {
+	record := func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
 		executed = true
-		return "ran", nil
+		return TextContent("ran"), nil
 	}
 	mustRegister(t, r, Tool{Name: "sensitive", HITL: true, Execute: record})
 	mustRegister(t, r, Tool{Name: "plain", Execute: record})
@@ -304,23 +304,23 @@ func TestDispatch_MixedBatchOrdering(t *testing.T) {
 	})
 	mustRegister(t, r, Tool{
 		Name: "plain",
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
-			return "plain-ok", nil
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
+			return TextContent("plain-ok"), nil
 		},
 	})
 	mustRegister(t, r, Tool{
 		Name: "approved_hitl",
 		HITL: true,
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
-			return "hitl-ok", nil
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
+			return TextContent("hitl-ok"), nil
 		},
 	})
 	mustRegister(t, r, Tool{
 		Name: "denied_hitl",
 		HITL: true,
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
 			t.Fatal("denied tool ran")
-			return "", nil
+			return TextContent(""), nil
 		},
 	})
 
@@ -334,16 +334,16 @@ func TestDispatch_MixedBatchOrdering(t *testing.T) {
 	if len(results) != 4 {
 		t.Fatalf("expected 4 results, got %d", len(results))
 	}
-	if results[0].ID != "a" || !results[0].IsError || !strings.Contains(results[0].Content, `unknown tool "unknown"`) {
+	if results[0].ID != "a" || !results[0].IsError || !strings.Contains(results[0].Text(), `unknown tool "unknown"`) {
 		t.Fatalf("slot 0 (unknown): %+v", results[0])
 	}
-	if results[1].ID != "b" || results[1].IsError || results[1].Content != "plain-ok" {
+	if results[1].ID != "b" || results[1].IsError || results[1].Text() != "plain-ok" {
 		t.Fatalf("slot 1 (plain): %+v", results[1])
 	}
-	if results[2].ID != "c" || results[2].IsError || results[2].Content != "hitl-ok" {
+	if results[2].ID != "c" || results[2].IsError || results[2].Text() != "hitl-ok" {
 		t.Fatalf("slot 2 (approved): %+v", results[2])
 	}
-	if results[3].ID != "d" || !results[3].IsError || !strings.Contains(results[3].Content, "denied") {
+	if results[3].ID != "d" || !results[3].IsError || !strings.Contains(results[3].Text(), "denied") {
 		t.Fatalf("slot 3 (denied): %+v", results[3])
 	}
 }
