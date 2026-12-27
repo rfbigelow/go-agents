@@ -98,7 +98,7 @@ func TestCompaction_DisabledByDefault(t *testing.T) {
 	registry := NewToolRegistry()
 	mustRegister(t, registry, Tool{
 		Name:    "noop",
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) { return "ok", nil },
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) { return TextContent("ok"), nil },
 	})
 	mock := &mockCompleter{
 		responses: []scriptedResponse{

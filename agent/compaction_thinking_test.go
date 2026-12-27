@@ -105,7 +105,7 @@ func noopRegistry(t *testing.T) *ToolRegistry {
 	r := NewToolRegistry()
 	if err := r.Register(Tool{
 		Name:    "noop",
-		Execute: func(context.Context, json.RawMessage) (string, error) { return "ok", nil },
+		Execute: func(context.Context, json.RawMessage) ([]ToolContent, error) { return TextContent("ok"), nil },
 	}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}

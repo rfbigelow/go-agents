@@ -160,15 +160,15 @@ func registerSubAgents(completer agent.Completer, parent *agent.ToolRegistry) {
 			},
 			Required: []string{"a", "b"},
 		},
-		Execute: func(_ context.Context, args json.RawMessage) (string, error) {
+		Execute: func(_ context.Context, args json.RawMessage) ([]agent.ToolContent, error) {
 			var in struct {
 				A float64 `json:"a"`
 				B float64 `json:"b"`
 			}
 			if err := json.Unmarshal(args, &in); err != nil {
-				return "", fmt.Errorf("invalid arguments: %w", err)
+				return nil, fmt.Errorf("invalid arguments: %w", err)
 			}
-			return strconv.FormatFloat(in.A*in.B, 'f', -1, 64), nil
+			return agent.TextContent(strconv.FormatFloat(in.A*in.B, 'f', -1, 64)), nil
 		},
 	})
 	mustRegisterSubAgent(parent, completer, agent.SubAgentDefinition{
@@ -209,15 +209,15 @@ func registerSubAgents(completer agent.Completer, parent *agent.ToolRegistry) {
 			},
 			Required: []string{"path"},
 		},
-		Execute: func(_ context.Context, args json.RawMessage) (string, error) {
+		Execute: func(_ context.Context, args json.RawMessage) ([]agent.ToolContent, error) {
 			var in struct {
 				Path string `json:"path"`
 			}
 			if err := json.Unmarshal(args, &in); err != nil {
-				return "", fmt.Errorf("invalid arguments: %w", err)
+				return nil, fmt.Errorf("invalid arguments: %w", err)
 			}
 			// Simulated — this demo does not touch the filesystem.
-			return fmt.Sprintf("deleted %s (simulated)", in.Path), nil
+			return agent.TextContent(fmt.Sprintf("deleted %s (simulated)", in.Path)), nil
 		},
 	})
 	mustRegisterSubAgent(parent, completer, agent.SubAgentDefinition{

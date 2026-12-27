@@ -311,19 +311,19 @@ func NewSubAgentTool(completer Completer, def SubAgentDefinition) (Tool, error) 
 			Properties: props,
 			Required:   []string{"prompt"},
 		},
-		Execute: func(ctx context.Context, args json.RawMessage) (string, error) {
+		Execute: func(ctx context.Context, args json.RawMessage) ([]ToolContent, error) {
 			var in subAgentInput
 			if err := json.Unmarshal(args, &in); err != nil {
-				return "", fmt.Errorf("invalid sub-agent arguments: %w", err)
+				return nil, fmt.Errorf("invalid sub-agent arguments: %w", err)
 			}
 			if in.Prompt == "" {
-				return "", fmt.Errorf("sub-agent %q: prompt is required", def.Name)
+				return nil, fmt.Errorf("sub-agent %q: prompt is required", def.Name)
 			}
 
 			parentHandler, parentApproval, parentDepth := SubAgentContext(ctx)
 			if parentDepth >= 1 {
 				// Enforce maximum nesting depth of one (S2.11).
-				return "", fmt.Errorf("sub-agent %q cannot spawn a sub-agent: maximum nesting depth of one (S2.11)", def.Name)
+				return nil, fmt.Errorf("sub-agent %q cannot spawn a sub-agent: maximum nesting depth of one (S2.11)", def.Name)
 			}
 
 			// Build the sub-agent's stream: the optional dedicated
@@ -368,25 +368,29 @@ func NewSubAgentTool(completer Completer, def SubAgentDefinition) (Tool, error) 
 				}
 				if err == nil {
 					reachable = true
-					return withSessionID(text, id), nil
+					return TextContent(withSessionID(text, id)), nil
 				}
 				// A shared-gate panic ends the parent's run too, so its
 				// model never sees this error or a handle in it (S2.8).
 				var panicErr *ApprovalPanicError
 				if kept && !errors.As(err, &panicErr) {
 					reachable = true
-					return "", fmt.Errorf("%w%s", err, withSessionID("", id))
+					return nil, fmt.Errorf("%w%s", err, withSessionID("", id))
 				}
-				return "", err
+				return nil, err
 			}
 
 			child := NewAgent(completer, registry, childConfig)
 			res, runErr := child.Run(childCtx, in.Prompt, childHandler)
 			endSpan(span, runErr)
 			if runErr != nil {
-				return "", subAgentRunError(def, runErr)
+				return nil, subAgentRunError(def, runErr)
 			}
-			return subAgentResultText(def.Name, res)
+			text, err := subAgentResultText(def.Name, res)
+			if err != nil {
+				return nil, err
+			}
+			return TextContent(text), nil
 		},
 	}
 	return tool, nil

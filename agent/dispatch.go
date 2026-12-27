@@ -59,13 +59,13 @@ func (r *ToolRegistry) invokeApproval(ctx context.Context, call ToolCall) (appro
 // the shared parent gate, in which case siblings already executing
 // complete first and their results are discarded. Every other failure
 // mode (unknown tool, denial, execution error, recovered tool panic)
-// surfaces as an IsError toolResult so the LLM can adapt. Results are
+// surfaces as an IsError ToolResult so the LLM can adapt. Results are
 // returned in the input order.
 //
 // Per S2.5: errors are isolated per call, siblings continue; tools
 // inherit the enclosing ctx (no per-tool timeout); panics are recovered
 // and logged.
-func (r *ToolRegistry) dispatch(ctx context.Context, calls []ToolCall, log *slog.Logger) ([]toolResult, error) {
+func (r *ToolRegistry) dispatch(ctx context.Context, calls []ToolCall, log *slog.Logger) ([]ToolResult, error) {
 	ctx, span := startSpan(ctx, "agent.tool_dispatch",
 		attribute.Int("tool.count", len(calls)),
 	)
@@ -121,7 +121,7 @@ func (r *ToolRegistry) dispatch(ctx context.Context, calls []ToolCall, log *slog
 		slots[i].approved = true
 	}
 
-	results := make([]toolResult, len(calls))
+	results := make([]ToolResult, len(calls))
 	var wg sync.WaitGroup
 	var errCount int64
 	var fatalErr error
@@ -143,9 +143,9 @@ func (r *ToolRegistry) dispatch(ctx context.Context, calls []ToolCall, log *slog
 
 	for i := range slots {
 		if !slots[i].known {
-			results[i] = toolResult{
+			results[i] = ToolResult{
 				ID:      slots[i].call.ID,
-				Content: fmt.Sprintf("unknown tool %q", slots[i].call.Name),
+				Content: TextContent(fmt.Sprintf("unknown tool %q", slots[i].call.Name)),
 				IsError: true,
 			}
 			log.ErrorContext(ctx, "unknown tool",
@@ -155,9 +155,9 @@ func (r *ToolRegistry) dispatch(ctx context.Context, calls []ToolCall, log *slog
 			continue
 		}
 		if !slots[i].approved {
-			results[i] = toolResult{
+			results[i] = ToolResult{
 				ID:      slots[i].call.ID,
-				Content: "tool call denied by approval callback",
+				Content: TextContent("tool call denied by approval callback"),
 				IsError: true,
 			}
 			incErr()
@@ -169,9 +169,9 @@ func (r *ToolRegistry) dispatch(ctx context.Context, calls []ToolCall, log *slog
 		wg.Go(func() {
 			defer func() {
 				if p := recover(); p != nil {
-					results[i] = toolResult{
+					results[i] = ToolResult{
 						ID:      s.call.ID,
-						Content: fmt.Sprintf("tool panicked: %v", p),
+						Content: TextContent(fmt.Sprintf("tool panicked: %v", p)),
 						IsError: true,
 					}
 					log.ErrorContext(ctx, "tool panic recovered",
@@ -189,15 +189,15 @@ func (r *ToolRegistry) dispatch(ctx context.Context, calls []ToolCall, log *slog
 					// result.
 					recordFatal(err)
 				}
-				results[i] = toolResult{
+				results[i] = ToolResult{
 					ID:      s.call.ID,
-					Content: err.Error(),
+					Content: TextContent(err.Error()),
 					IsError: true,
 				}
 				incErr()
 				return
 			}
-			results[i] = toolResult{ID: s.call.ID, Content: out}
+			results[i] = ToolResult{ID: s.call.ID, Content: out}
 		})
 	}
 	wg.Wait()
@@ -219,7 +219,7 @@ func (r *ToolRegistry) dispatch(ctx context.Context, calls []ToolCall, log *slog
 }
 
 // executeTool runs a single tool under its own span, recording the outcome.
-func (r *ToolRegistry) executeTool(ctx context.Context, t Tool, call ToolCall, log *slog.Logger) (string, error) {
+func (r *ToolRegistry) executeTool(ctx context.Context, t Tool, call ToolCall, log *slog.Logger) ([]ToolContent, error) {
 	ctx, span := startSpan(ctx, "agent.tool."+t.Name,
 		attribute.String("tool.name", t.Name),
 		attribute.Bool("tool.hitl", t.HITL),
@@ -237,7 +237,7 @@ func (r *ToolRegistry) executeTool(ctx context.Context, t Tool, call ToolCall, l
 		log.ErrorContext(ctx, "tool error",
 			logArgs(ctx, "tool_name", t.Name, "tool_id", call.ID, "error", err.Error())...,
 		)
-		return "", err
+		return nil, err
 	}
 
 	log.InfoContext(ctx, "tool completed",

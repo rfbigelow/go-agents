@@ -56,9 +56,9 @@ func echoRegistry(t *testing.T, runs *int) *ToolRegistry {
 	mustRegister(t, reg, Tool{
 		Name: "echo",
 		HITL: true,
-		Execute: func(context.Context, json.RawMessage) (string, error) {
+		Execute: func(context.Context, json.RawMessage) ([]ToolContent, error) {
 			*runs++
-			return "ok", nil
+			return TextContent("ok"), nil
 		},
 	})
 	return reg

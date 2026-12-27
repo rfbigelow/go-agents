@@ -52,9 +52,9 @@ func TestAgent_ToolCallNotRun(t *testing.T) {
 			ran := false
 			if err := registry.Register(Tool{
 				Name: "echo",
-				Execute: func(context.Context, json.RawMessage) (string, error) {
+				Execute: func(context.Context, json.RawMessage) ([]ToolContent, error) {
 					ran = true
-					return "", nil
+					return TextContent(""), nil
 				},
 			}); err != nil {
 				t.Fatal(err)

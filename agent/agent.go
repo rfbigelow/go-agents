@@ -395,7 +395,7 @@ func (a *Agent) run(ctx context.Context, addInput func([]anthropic.MessageParam)
 		}
 		blocks := make([]anthropic.ContentBlockParamUnion, len(results))
 		for i, r := range results {
-			blocks[i] = anthropic.NewToolResultBlock(r.ID, r.Content, r.IsError)
+			blocks[i] = r.block()
 		}
 		commitTurn(turn, response.ToParam(), anthropic.NewUserMessage(blocks...))
 	}
@@ -646,8 +646,11 @@ func (a *Agent) invokePostToolUse(ctx context.Context, ev PostToolUseEvent) (dec
 // registry is asked to dispatch — the registry-internal HITL gate
 // (S2.8) is not invoked for substituted or aborted calls (S2.10
 // ordering rule).
-func (a *Agent) executeToolBatch(ctx context.Context, calls []ToolCall, turn int) ([]toolResult, []bool, error) {
-	results := make([]toolResult, len(calls))
+//
+// The results are ready to send: content that the API would reject has been
+// corrected after PostToolUse (S2.5).
+func (a *Agent) executeToolBatch(ctx context.Context, calls []ToolCall, turn int) ([]ToolResult, []bool, error) {
+	results := make([]ToolResult, len(calls))
 	synthesized := make([]bool, len(calls))
 
 	// effectiveCalls tracks the call each tool "saw" — the original
@@ -682,7 +685,7 @@ func (a *Agent) executeToolBatch(ctx context.Context, calls []ToolCall, turn int
 			// Force the result's ID to the call's ID so the tool_result
 			// block correlates correctly. The hook's supplied ID is
 			// informational only (see ToolResult.ID).
-			results[i] = toolResult{
+			results[i] = ToolResult{
 				ID:      c.ID,
 				Content: d.Result.Content,
 				IsError: d.Result.IsError,
@@ -719,12 +722,8 @@ func (a *Agent) executeToolBatch(ctx context.Context, calls []ToolCall, turn int
 	// Modify decision does not clear it (sticky for observers).
 	for i, c := range effectiveCalls {
 		decision, hookErr := a.invokePostToolUse(ctx, PostToolUseEvent{
-			Call: c,
-			Result: ToolResult{
-				ID:      results[i].ID,
-				Content: results[i].Content,
-				IsError: results[i].IsError,
-			},
+			Call:        c,
+			Result:      results[i],
 			Synthesized: synthesized[i],
 			Turn:        turn,
 		})
@@ -737,7 +736,7 @@ func (a *Agent) executeToolBatch(ctx context.Context, calls []ToolCall, turn int
 		case PostToolUseModify:
 			a.logHookAction(ctx, hookPointPostToolUse, "modify",
 				"turn", turn, "tool_name", c.Name, "tool_id", c.ID, "synthesized", synthesized[i])
-			results[i] = toolResult{
+			results[i] = ToolResult{
 				ID:      c.ID,
 				Content: d.Result.Content,
 				IsError: d.Result.IsError,
@@ -749,6 +748,13 @@ func (a *Agent) executeToolBatch(ctx context.Context, calls []ToolCall, turn int
 		default:
 			a.log.WarnContext(ctx, "unknown PostToolUse decision; treating as Continue",
 				logArgs(ctx, "decision_type", fmt.Sprintf("%T", decision), "turn", turn, "tool_name", c.Name)...,
+			)
+		}
+
+		var correction string
+		if results[i], correction = results[i].sendable(); correction != "" {
+			a.log.WarnContext(ctx, "tool result corrected",
+				logArgs(ctx, "tool_name", c.Name, "tool_id", c.ID, "turn", turn, "correction", correction)...,
 			)
 		}
 	}

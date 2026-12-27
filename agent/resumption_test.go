@@ -145,8 +145,8 @@ func TestNewAgentWithHistory_RoundTripToolUse(t *testing.T) {
 	registry := NewToolRegistry()
 	mustRegister(t, registry, Tool{
 		Name: "get_time",
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
-			return "13:37", nil
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
+			return TextContent("13:37"), nil
 		},
 	})
 	mock := &mockCompleter{
@@ -181,8 +181,8 @@ func TestNewAgentWithHistory_RoundTripThinkingSignatures(t *testing.T) {
 	registry := NewToolRegistry()
 	mustRegister(t, registry, Tool{
 		Name: "ping",
-		Execute: func(_ context.Context, _ json.RawMessage) (string, error) {
-			return "pong", nil
+		Execute: func(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
+			return TextContent("pong"), nil
 		},
 	})
 	mockA := &mockCompleter{

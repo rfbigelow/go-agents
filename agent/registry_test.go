@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
-func noopTool(_ context.Context, _ json.RawMessage) (string, error) {
-	return "", nil
+func noopTool(_ context.Context, _ json.RawMessage) ([]ToolContent, error) {
+	return TextContent(""), nil
 }
 
 func TestRegistry_Register_EmptyName(t *testing.T) {
