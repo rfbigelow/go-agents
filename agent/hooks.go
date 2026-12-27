@@ -40,6 +40,10 @@ type HookBundle struct {
 // dispatch produces, what is carried into and out of PostToolUse, and the
 // payload of a PreToolUse Substitute decision. After PostToolUse it becomes
 // the tool_result block sent to the LLM.
+//
+// A hook that redacts or filters results must check every block of Content.
+// Text covers text blocks only, so search results and documents, which also
+// carry text, and images would get past a hook that relies on it.
 type ToolResult struct {
 	// ID is the tool_use_id this result corresponds to. On a
 	// PostToolUseEvent it is the originating ToolCall.ID. When supplied

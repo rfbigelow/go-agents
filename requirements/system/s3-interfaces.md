@@ -31,7 +31,9 @@ schema representation. The execution function receives a `context.Context`
 arguments as `json.RawMessage` — the tool author decodes into whatever Go
 type and validator they prefer, keeping the library schema-agnostic at
 dispatch time. The function returns a list of content blocks in the SDK's native
-type and an error; a helper builds the list for a plain text result. A non-nil
+type and an error; a helper builds the list for a plain text result. Another
+reads a result's text blocks, but not the text of search results or documents, so
+a hook that redacts results (S2.10) must check every block. A non-nil
 error surfaces to the LLM as an error tool result (S2.5), with sibling tool
 calls in the same turn continuing unaffected. Simple contract — tool authors
 should not need to understand library internals.

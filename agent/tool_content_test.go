@@ -189,10 +189,19 @@ func TestRichResult_InvalidContent(t *testing.T) {
 		"unset block":          {append(TextContent("x"), ToolContent{}), "content block 1 has no type set"},
 	}
 	for name, tc := range cases {
-		for _, source := range []string{"tool", "hook"} {
+		for _, source := range []string{"tool", "hook", "substitute"} {
 			t.Run(name+" from "+source, func(t *testing.T) {
 				output, hooks := tc.content, HookBundle{}
-				if source == "hook" {
+				switch source {
+				case "substitute":
+					output = TextContent("not run")
+					hooks = HookBundle{PreToolUse: PreToolUseHookFunc(func(_ context.Context, ev PreToolUseEvent) (PreToolUseDecision, error) {
+						if ev.Call.Name == "t0" {
+							return PreToolUseSubstitute{Result: ToolResult{Content: tc.content}}, nil
+						}
+						return PreToolUseContinue{}, nil
+					})}
+				case "hook":
 					output = TextContent("fine")
 					hooks = HookBundle{PostToolUse: PostToolUseHookFunc(func(_ context.Context, ev PostToolUseEvent) (PostToolUseDecision, error) {
 						if ev.Call.Name == "t0" {
