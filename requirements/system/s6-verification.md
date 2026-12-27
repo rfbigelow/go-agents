@@ -69,6 +69,31 @@ the LLM. The agent loop continues.
 result, and continues the agent loop. Other concurrent tool calls are
 unaffected.
 
+### S6.47: Rich Tool Results
+
+**Verifies:** S2.4, S2.5, S2.10, S2.15, S2.17, S2.21, S4.2 (tool returns content the
+API would reject)
+**Method:** Test with mocked API responses that request tools returning text, images,
+documents and search results, with and without hooks.
+**Pass condition:**
+- The next request carries the blocks each tool returned, unchanged and in order. A
+  result without content is valid.
+- A `PostToolUse` hook receives every block. After `Continue` all blocks are sent;
+  after `Modify` exactly the hook's blocks are sent. A result substituted at
+  `PreToolUse` can also carry any type of block.
+- An error result with other blocks than text is sent with its text and a note about
+  the removed blocks.
+- A block with no content type set, or search results mixed with other blocks, gives
+  an error result with the reason, whether it came from a tool or a hook. Sibling
+  results are unaffected and the agent loop continues.
+- The conversation breakpoint is placed on the `tool_result` block. The stored
+  conversation and the blocks the tool returned are not modified.
+- A history with rich results is the same after a JSON round trip and is accepted by
+  `new_agent_with_history`.
+- The hybrid strategy's summary request contains the text of search results and
+  plain-text documents, a placeholder for each image and PDF, and no image or PDF
+  data.
+
 ### S6.40: Tool Call Not Run
 
 **Verifies:** S2.2, S2.6
@@ -677,17 +702,17 @@ log entries.
 | S2.1 | S6.1, S6.15 |
 | S2.2 | S6.1, S6.3, S6.4, S6.8, S6.15, S6.40, S6.41, S6.43 |
 | S2.3 | S6.1, S6.15, S6.35 |
-| S2.4 | S6.2, S6.21, S6.15, S6.23 |
-| S2.5 | S6.2, S6.5, S6.6, S6.7, S6.18, S6.19, S6.20, S6.15, S6.23 |
+| S2.4 | S6.2, S6.21, S6.15, S6.23, S6.47 |
+| S2.5 | S6.2, S6.5, S6.6, S6.7, S6.18, S6.19, S6.20, S6.15, S6.23, S6.47 |
 | S2.6 | S6.1, S6.15, S6.24 (round-trip rule), S6.40, S6.43 |
 | S2.7 | S6.8, S6.9 |
 | S2.8 | S6.18, S6.19, S6.20, S6.21, S6.22, S6.23, S6.28, S6.34, S6.39, S6.43 |
 | S2.9 | S6.25 |
-| S2.10 | S6.27, S6.28, S6.29, S6.30, S6.31, S6.43 |
+| S2.10 | S6.27, S6.28, S6.29, S6.30, S6.31, S6.43, S6.47 |
 | S2.11 | S6.10, S6.11, S6.12, S6.33, S6.34, S6.35, S6.39, S6.42 |
 | S2.12 | S6.16, S6.14 |
 | S2.13 | S6.17 |
-| S2.15 | S6.24 |
+| S2.15 | S6.24, S6.47 |
 | S2.16 | S6.26 |
-| S2.17 | S6.32 |
+| S2.17 | S6.32, S6.47 |
 | S2.22 | S6.44 |

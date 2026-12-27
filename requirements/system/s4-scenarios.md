@@ -93,6 +93,9 @@ registered.
 - **Tool returns an error:** The tool implementation returns a Go error. The
   Agent converts it to an error tool result and sends it back to the LLM. The
   agent loop continues.
+- **Tool returns content the API would reject:** The tool mixes search results with
+  other blocks, for example. The Agent sends an error tool result with the reason
+  instead (S2.5). The agent loop continues.
 - **Tool panics:** The Agent recovers the panic via `recover()`, converts it
   to an error tool result, and sends it back to the LLM. The agent loop
   continues. The panic does not propagate to the consumer or affect other
@@ -251,7 +254,8 @@ registered.
   is appended to conversation state, and is sent to the LLM. The HITL
   approval callback is not invoked for substituted calls.
 - **Result redaction:** A `PostToolUse` hook returns `Modify` with a redacted
-  result (e.g., scrubbing secrets before the LLM sees them). The redacted
+  result (e.g., scrubbing secrets before the LLM sees them). The hook sees all
+  content blocks, including images and documents. The redacted
   result is sent to the LLM. If `PreToolUse` had returned `Substitute`, the
   `Synthesized: true` flag survives the redaction.
 - **Message rewriting:** A `PreLLMCall` hook returns `Modify` with a

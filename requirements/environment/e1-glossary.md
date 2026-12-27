@@ -41,9 +41,10 @@ registered implementation.
 ### Tool Result
 
 The response to a Tool Call, fed back to the LLM in the subsequent
-conversation turn. A successful result carries the tool's output; an
-error result carries an error indication (from an execution failure, a
-recovered panic, an unknown tool name, or a HITL denial) so the LLM can
+conversation turn. A successful result carries the tool's output as content
+blocks: text, images, documents or search results. An error result carries an
+error indication in text (from an execution failure, a recovered panic, an
+unknown tool name, a HITL denial, or invalid result content) so the LLM can
 adapt.
 
 ### Agentic Spectrum

@@ -30,7 +30,8 @@ schema representation. The execution function receives a `context.Context`
 (for cancellation and OTEL span propagation per S2.12) and the raw tool-call
 arguments as `json.RawMessage` — the tool author decodes into whatever Go
 type and validator they prefer, keeping the library schema-agnostic at
-dispatch time. The function returns a result string and an error; a non-nil
+dispatch time. The function returns a list of content blocks in the SDK's native
+type and an error; a helper builds the list for a plain text result. A non-nil
 error surfaces to the LLM as an error tool result (S2.5), with sibling tool
 calls in the same turn continuing unaffected. Simple contract — tool authors
 should not need to understand library internals.
