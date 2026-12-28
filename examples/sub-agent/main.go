@@ -21,7 +21,6 @@ package main
 import (
 	"bufio"
 	"context"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"os"
@@ -146,31 +145,29 @@ func main() {
 	}
 }
 
+// Tool inputs. NewTool derives each tool's input schema from its struct.
+type multiplyInput struct {
+	A float64 `json:"a" jsonschema:"required"`
+	B float64 `json:"b" jsonschema:"required"`
+}
+
+type deleteFileInput struct {
+	Path string `json:"path" jsonschema:"required"`
+}
+
 func registerSubAgents(completer agent.Completer, parent *agent.ToolRegistry) {
 	// math_helper: a one-shot sub-agent with its own multiply tool. Forward is
 	// enabled so its streamed reasoning surfaces on the parent's stream.
 	mathTools := agent.NewToolRegistry()
-	mustRegister(mathTools, agent.Tool{
-		Name:        "multiply",
-		Description: "Multiplies two numbers and returns the product.",
-		InputSchema: anthropic.ToolInputSchemaParam{
-			Properties: map[string]any{
-				"a": map[string]any{"type": "number"},
-				"b": map[string]any{"type": "number"},
-			},
-			Required: []string{"a", "b"},
-		},
-		Execute: func(_ context.Context, args json.RawMessage) ([]agent.ToolContent, error) {
-			var in struct {
-				A float64 `json:"a"`
-				B float64 `json:"b"`
-			}
-			if err := json.Unmarshal(args, &in); err != nil {
-				return nil, fmt.Errorf("invalid arguments: %w", err)
-			}
-			return agent.TextContent(strconv.FormatFloat(in.A*in.B, 'f', -1, 64)), nil
-		},
-	})
+	multiply, err := agent.NewTool("multiply",
+		"Multiplies two numbers and returns the product.",
+		func(_ context.Context, in multiplyInput) (string, error) {
+			return strconv.FormatFloat(in.A*in.B, 'f', -1, 64), nil
+		})
+	if err != nil {
+		panic(err)
+	}
+	mustRegister(mathTools, multiply)
 	mustRegisterSubAgent(parent, completer, agent.SubAgentDefinition{
 		Name:        "math_helper",
 		Description: "Performs arithmetic. Give it a natural-language math question.",
@@ -199,27 +196,17 @@ func registerSubAgents(completer agent.Completer, parent *agent.ToolRegistry) {
 	secureTools.SetApprovalCallback(func(context.Context, agent.ToolCall) (bool, error) {
 		return false, nil
 	})
-	mustRegister(secureTools, agent.Tool{
-		Name:        "delete_file",
-		Description: "Deletes a file at the given path. Requires human approval.",
-		HITL:        true,
-		InputSchema: anthropic.ToolInputSchemaParam{
-			Properties: map[string]any{
-				"path": map[string]any{"type": "string"},
-			},
-			Required: []string{"path"},
-		},
-		Execute: func(_ context.Context, args json.RawMessage) ([]agent.ToolContent, error) {
-			var in struct {
-				Path string `json:"path"`
-			}
-			if err := json.Unmarshal(args, &in); err != nil {
-				return nil, fmt.Errorf("invalid arguments: %w", err)
-			}
+	deleteFile, err := agent.NewTool("delete_file",
+		"Deletes a file at the given path. Requires human approval.",
+		func(_ context.Context, in deleteFileInput) (string, error) {
 			// Simulated — this demo does not touch the filesystem.
-			return agent.TextContent(fmt.Sprintf("deleted %s (simulated)", in.Path)), nil
-		},
-	})
+			return fmt.Sprintf("deleted %s (simulated)", in.Path), nil
+		})
+	if err != nil {
+		panic(err)
+	}
+	deleteFile.HITL = true
+	mustRegister(secureTools, deleteFile)
 	mustRegisterSubAgent(parent, completer, agent.SubAgentDefinition{
 		Name:        "secure_agent",
 		Description: "Performs destructive file operations under human approval.",
