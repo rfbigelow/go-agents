@@ -123,7 +123,7 @@ application is still to come.
 | Capability | What you get | Example |
 |---|---|---|
 | Streaming conversation | Streamed completions with managed message history | [`chat`](examples/chat/) |
-| Tool use | Tool registration and parallel dispatch; results can hold text, images, documents and search results | [`tool-use`](examples/tool-use/) |
+| Tool use | Tool registration and parallel dispatch; input schemas derived from Go structs with `NewTool`, or written by hand; results can hold text, images, documents and search results | [`tool-use`](examples/tool-use/) |
 | Human approval | Approve or deny individual tool calls | [`hitl`](examples/hitl/) |
 | Extended thinking | Adaptive and enabled modes, plus effort control | [`chat`](examples/chat/) |
 | Loop hooks | Custom logic at `PreLLMCall`, `PreToolUse`, and `PostToolUse` | – |
@@ -141,6 +141,7 @@ spec.
 
 - [Anthropic Go SDK](https://github.com/anthropics/anthropic-sdk-go/v2)
 - [OpenTelemetry Trace API](https://pkg.go.dev/go.opentelemetry.io/otel/trace)
+- [invopop/jsonschema](https://github.com/invopop/jsonschema) (already required by the Anthropic SDK)
 - Go standard library (slog, context)
 
 ## Contributing

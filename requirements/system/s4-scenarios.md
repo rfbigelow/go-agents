@@ -93,6 +93,9 @@ registered.
 - **Tool returns an error:** The tool implementation returns a Go error. The
   Agent converts it to an error tool result and sends it back to the LLM. The
   agent loop continues.
+- **Arguments don't fit a tool with typed input:** The LLM sends text for a number, for
+  example. The tool's function is not called. The Agent sends an error tool result
+  that names the problem (S2.5), so the LLM can correct the call.
 - **Tool returns content the API would reject:** The tool mixes search results with
   other blocks, for example. The Agent sends an error tool result with the reason
   instead (S2.5). The agent loop continues.

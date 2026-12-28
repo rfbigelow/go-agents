@@ -762,6 +762,12 @@ library's tool definition wraps the Anthropic Go SDK's native input-schema
 type (E2.2) rather than defining its own schema representation (see S3.2).
 The execution function returns content blocks, also in the SDK's native type, so a
 tool can give the model text, images, documents or search results (S2.5).
+A tool can also be defined with typed input: the library derives the input schema
+from a Go struct and its field tags, and decodes the arguments into that struct
+before it calls the function. The result is an ordinary tool definition. An input
+type that has no valid schema is an error when the tool is defined: one that is not a
+struct, is recursive, contains a type that JSON can't represent, or gives a schema
+that is not a plain object schema.
 If any tool is registered with the HITL flag, the registry must have an
 approval callback registered — otherwise registration fails (fail-fast).
 **Relates to:** S1.3 (Tool Registry), S2.8 (HITL).
@@ -780,7 +786,10 @@ decisions are made, approved tools and non-HITL tools execute in parallel.
 Denied tools receive error results without executing. Unknown tool names
 result in an error tool result sent back to the LLM (not a crash). Tool
 execution errors are reported to the LLM as error results so it can decide
-how to proceed. Errors are isolated per tool call: a failure in one parallel
+how to proceed. For a tool with typed input (S2.4), arguments that can't be decoded
+are such an error, and the tool's function is not called. The library does not
+validate arguments against the input schema, so tools must check for missing or
+unsuitable values. Errors are isolated per tool call: a failure in one parallel
 tool does not cancel its siblings — each call in the batch produces its own
 result (success or error) independently. Panics in tool implementations are
 recovered and reported as error tool results, with details logged (S2.13).

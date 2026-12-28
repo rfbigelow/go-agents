@@ -94,6 +94,25 @@ documents and search results, with and without hooks.
   plain-text documents, a placeholder for each image and PDF, and no image or PDF
   data.
 
+### S6.48: Tools with Typed Input
+
+**Verifies:** S2.4, S2.5, S4.2 (arguments don't fit)
+**Method:** Unit tests of the constructor, and tests with mocked API responses that
+request tools with typed input.
+**Pass condition:**
+- The request carries a schema with the struct's fields in order, their JSON names,
+  types, descriptions and constraints, and the required fields. Nested structs are
+  included. A struct without fields gives an object schema without properties.
+- The function receives the decoded arguments. It can return a string, which gives a
+  text result, or content blocks, which are passed on unchanged. An error it returns
+  gives an error result.
+- Arguments that can't be decoded give an error result that names the problem. The
+  function is not called and the agent loop continues.
+- Defining a tool fails with an error, not a panic, if the function is missing or the
+  input type is not a struct, is recursive, contains a type JSON can't represent, or
+  gives a schema that is not a plain object schema.
+- The HITL flag can be set on the resulting tool definition.
+
 ### S6.40: Tool Call Not Run
 
 **Verifies:** S2.2, S2.6
@@ -508,7 +527,8 @@ checks specific to any OS, cloud platform, or deployment environment.
 **Verifies:** E3.2
 **Method:** Inspection of `go.mod`.
 **Pass condition:** Direct dependencies are limited to the Go standard library,
-the Anthropic Go SDK, and the OpenTelemetry Trace API. Any additional
+the Anthropic Go SDK, the OpenTelemetry Trace API, and
+`github.com/invopop/jsonschema` (E2.5). Any additional
 dependency has explicit justification.
 
 ## Observability Verification
@@ -702,8 +722,8 @@ log entries.
 | S2.1 | S6.1, S6.15 |
 | S2.2 | S6.1, S6.3, S6.4, S6.8, S6.15, S6.40, S6.41, S6.43 |
 | S2.3 | S6.1, S6.15, S6.35 |
-| S2.4 | S6.2, S6.21, S6.15, S6.23, S6.47 |
-| S2.5 | S6.2, S6.5, S6.6, S6.7, S6.18, S6.19, S6.20, S6.15, S6.23, S6.47 |
+| S2.4 | S6.2, S6.21, S6.15, S6.23, S6.47, S6.48 |
+| S2.5 | S6.2, S6.5, S6.6, S6.7, S6.18, S6.19, S6.20, S6.15, S6.23, S6.47, S6.48 |
 | S2.6 | S6.1, S6.15, S6.24 (round-trip rule), S6.40, S6.43 |
 | S2.7 | S6.8, S6.9 |
 | S2.8 | S6.18, S6.19, S6.20, S6.21, S6.22, S6.23, S6.28, S6.34, S6.39, S6.43 |

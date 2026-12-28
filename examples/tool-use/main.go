@@ -3,7 +3,6 @@ package main
 import (
 	"bufio"
 	"context"
-	"encoding/json"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -70,48 +69,37 @@ func main() {
 	}
 }
 
+// calculateInput is the input of the calculate tool. NewTool derives the
+// tool's input schema from it.
+type calculateInput struct {
+	Expression string `json:"expression" jsonschema:"required,description=The arithmetic expression to evaluate."`
+}
+
 func registerTools(r *agent.ToolRegistry) {
-	if err := r.Register(agent.Tool{
-		Name:        "get_current_time",
-		Description: "Returns the current local time as an RFC3339 string.",
-		InputSchema: anthropic.ToolInputSchemaParam{
-			Properties: map[string]any{},
-		},
-		Execute: func(_ context.Context, _ json.RawMessage) ([]agent.ToolContent, error) {
-			return agent.TextContent(time.Now().Format(time.RFC3339)), nil
-		},
-	}); err != nil {
-		panic(err)
+	register := func(t agent.Tool, err error) {
+		if err == nil {
+			err = r.Register(t)
+		}
+		if err != nil {
+			panic(err)
+		}
 	}
 
-	if err := r.Register(agent.Tool{
-		Name:        "calculate",
-		Description: "Evaluates a Go-syntax arithmetic expression (supports +, -, *, / and parentheses). Example: \"17 * 23\".",
-		InputSchema: anthropic.ToolInputSchemaParam{
-			Properties: map[string]any{
-				"expression": map[string]any{
-					"type":        "string",
-					"description": "The arithmetic expression to evaluate.",
-				},
-			},
-			Required: []string{"expression"},
-		},
-		Execute: func(_ context.Context, args json.RawMessage) ([]agent.ToolContent, error) {
-			var in struct {
-				Expression string `json:"expression"`
-			}
-			if err := json.Unmarshal(args, &in); err != nil {
-				return nil, fmt.Errorf("invalid arguments: %w", err)
-			}
+	register(agent.NewTool("get_current_time",
+		"Returns the current local time as an RFC3339 string.",
+		func(context.Context, struct{}) (string, error) {
+			return time.Now().Format(time.RFC3339), nil
+		}))
+
+	register(agent.NewTool("calculate",
+		"Evaluates a Go-syntax arithmetic expression (supports +, -, *, / and parentheses). Example: \"17 * 23\".",
+		func(_ context.Context, in calculateInput) (string, error) {
 			v, err := evalExpr(in.Expression)
 			if err != nil {
-				return nil, err
+				return "", err
 			}
-			return agent.TextContent(strconv.FormatFloat(v, 'f', -1, 64)), nil
-		},
-	}); err != nil {
-		panic(err)
-	}
+			return strconv.FormatFloat(v, 'f', -1, 64), nil
+		}))
 }
 
 // evalExpr parses a Go-syntax arithmetic expression and evaluates it.
