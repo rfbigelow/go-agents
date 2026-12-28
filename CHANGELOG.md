@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.9.0](https://github.com/rfbigelow/go-agents/compare/v0.8.0...v0.9.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* let tools return images, documents and search results (S2.4, S2.5) ([#43](https://github.com/rfbigelow/go-agents/issues/43))
+
+### Features
+
+* derive tool input schemas from Go structs (S2.4, S2.5) ([#45](https://github.com/rfbigelow/go-agents/issues/45)) ([3f9db92](https://github.com/rfbigelow/go-agents/commit/3f9db9225b14842e4541e19d0f484e5d2d02141d))
+* let tools return images, documents and search results (S2.4, S2.5) ([#43](https://github.com/rfbigelow/go-agents/issues/43)) ([50ba87f](https://github.com/rfbigelow/go-agents/commit/50ba87f533128f630328dcaf256f34e9ecd26aae))
+
 ## [0.8.0](https://github.com/rfbigelow/go-agents/compare/v0.7.0...v0.8.0) (2026-12-26)
 
 
