@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -19,10 +20,11 @@ import (
 // runs approved tools in parallel; this example only flags one tool as
 // HITL but list_sent and a future approved send_email could race.
 type sentMessage struct {
-	ID      int    `json:"id"`
-	To      string `json:"to"`
-	Subject string `json:"subject"`
-	Body    string `json:"-"`
+	ID       int    `json:"id"`
+	To       string `json:"to"`
+	Subject  string `json:"subject"`
+	Body     string `json:"-"`
+	Priority string `json:"priority"`
 }
 
 var (
@@ -31,7 +33,7 @@ var (
 	nextID int
 )
 
-const systemPrompt = `You are an email assistant with two tools: send_email (sends a message; requires human approval) and list_sent (lists messages already sent in this session). When the user asks you to send mail, call send_email with to/subject/body. If approval is denied, acknowledge it and ask whether they want to revise the message — do not retry a denied send without new instructions from the user.`
+const systemPrompt = `You are an email assistant with two tools: send_email (sends a message; requires human approval) and list_sent (lists messages already sent in this session). When the user asks you to send mail, call send_email with to/subject/body, and a priority if they mention one. If approval is denied, acknowledge it and ask whether they want to revise the message — do not retry a denied send without new instructions from the user.`
 
 func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{
@@ -57,7 +59,7 @@ func main() {
 	fmt.Println("HITL chat (type 'quit' to exit). Suggested script:")
 	fmt.Println(`  > send a friendly hello email to alice@example.com with subject "Hi"`)
 	fmt.Println("    (when prompted: y)")
-	fmt.Println("  > now send a similar one to bob@example.com")
+	fmt.Println("  > now send a similar one to bob@example.com, high priority")
 	fmt.Println("    (when prompted: n)")
 	fmt.Println("  > what got sent?")
 	fmt.Println()
@@ -115,71 +117,73 @@ func approvalCallback(scanner *bufio.Scanner) agent.ApprovalCallback {
 	}
 }
 
+// sendEmailInput is the input of the send_email tool. NewTool derives the
+// tool's input schema from it: fields are optional unless tagged "required".
+type sendEmailInput struct {
+	To       string `json:"to" jsonschema:"required,description=Recipient email address."`
+	Subject  string `json:"subject" jsonschema:"required,description=Subject line."`
+	Body     string `json:"body" jsonschema:"required,description=Message body."`
+	Priority string `json:"priority" jsonschema:"enum=low,enum=normal,enum=high,description=Defaults to normal."`
+}
+
 func registerTools(r *agent.ToolRegistry) {
-	if err := r.Register(agent.Tool{
-		Name:        "list_sent",
-		Description: "Returns the messages already sent in this session as a JSON array of {id, to, subject}.",
-		InputSchema: anthropic.ToolInputSchemaParam{
-			Properties: map[string]any{},
-		},
-		Execute: func(_ context.Context, _ json.RawMessage) ([]agent.ToolContent, error) {
+	listSent, err := agent.NewTool("list_sent",
+		"Returns the messages already sent in this session as a JSON array of {id, to, subject, priority}.",
+		func(context.Context, struct{}) (string, error) {
 			sentMu.Lock()
 			snapshot := make([]sentMessage, len(sent))
 			copy(snapshot, sent)
 			sentMu.Unlock()
 			out, err := json.Marshal(snapshot)
 			if err != nil {
-				return nil, fmt.Errorf("marshal: %w", err)
+				return "", fmt.Errorf("marshal: %w", err)
 			}
-			return agent.TextContent(string(out)), nil
-		},
-	}); err != nil {
+			return string(out), nil
+		})
+	if err != nil {
+		panic(err)
+	}
+	if err := r.Register(listSent); err != nil {
 		panic(err)
 	}
 
-	if err := r.Register(agent.Tool{
-		Name:        "send_email",
-		Description: "Sends an email message. Requires human approval before execution.",
-		InputSchema: anthropic.ToolInputSchemaParam{
-			Properties: map[string]any{
-				"to": map[string]any{
-					"type":        "string",
-					"description": "Recipient email address.",
-				},
-				"subject": map[string]any{
-					"type":        "string",
-					"description": "Subject line.",
-				},
-				"body": map[string]any{
-					"type":        "string",
-					"description": "Message body.",
-				},
-			},
-			Required: []string{"to", "subject", "body"},
-		},
-		HITL: true,
-		Execute: func(_ context.Context, args json.RawMessage) ([]agent.ToolContent, error) {
-			var in struct {
-				To      string `json:"to"`
-				Subject string `json:"subject"`
-				Body    string `json:"body"`
-			}
-			if err := json.Unmarshal(args, &in); err != nil {
-				return nil, fmt.Errorf("invalid arguments: %w", err)
-			}
-			sentMu.Lock()
-			nextID++
-			id := nextID
-			sent = append(sent, sentMessage{
-				ID:      id,
-				To:      in.To,
-				Subject: in.Subject,
-				Body:    in.Body,
-			})
-			sentMu.Unlock()
-			return agent.TextContent(fmt.Sprintf("sent: id=%d to=%s", id, in.To)), nil
-		},
-	}); err != nil {
+	sendEmail, err := agent.NewTool("send_email",
+		"Sends an email message. Requires human approval before execution.",
+		send)
+	if err != nil {
 		panic(err)
 	}
+	// Ask for human approval before each call.
+	sendEmail.HITL = true
+	if err := r.Register(sendEmail); err != nil {
+		panic(err)
+	}
+}
+
+// send runs the send_email tool. The library decodes the arguments but does
+// not validate them against the schema, so send checks what it relies on. The
+// model sees a returned error and can correct the call.
+func send(_ context.Context, in sendEmailInput) (string, error) {
+	if in.To == "" {
+		return "", errors.New("to is required")
+	}
+	switch in.Priority {
+	case "":
+		in.Priority = "normal"
+	case "low", "normal", "high":
+	default:
+		return "", fmt.Errorf("unknown priority %q", in.Priority)
+	}
+
+	sentMu.Lock()
+	defer sentMu.Unlock()
+	nextID++
+	sent = append(sent, sentMessage{
+		ID:       nextID,
+		To:       in.To,
+		Subject:  in.Subject,
+		Body:     in.Body,
+		Priority: in.Priority,
+	})
+	return fmt.Sprintf("sent: id=%d to=%s priority=%s", nextID, in.To, in.Priority), nil
 }
