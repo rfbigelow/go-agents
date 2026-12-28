@@ -17,7 +17,9 @@ Go standard library and the Anthropic Go SDK. The OpenTelemetry Trace API
 (E2.3) is an accepted dependency, justified by its role as the industry
 standard for distributed tracing, its lightweight nature (no-op without a
 consumer-configured SDK), and the impracticality of achieving equivalent
-functionality through stdlib alone. Any further dependencies require explicit
+functionality through stdlib alone. `github.com/invopop/jsonschema` (E2.5) is
+accepted because the Anthropic Go SDK already compiles it into every application that
+uses the library, so using it directly adds no code. Any further dependencies require explicit
 justification.
 **Impact:** Prefer stdlib solutions. Avoid dependency on large frameworks or
 libraries that pull in transitive dependency trees.

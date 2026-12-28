@@ -26,7 +26,10 @@ configuration.
 HITL flag), implement execution logic.
 **Key characteristics:** The tool definition's input schema uses the Anthropic
 Go SDK's native schema type (E2.2); the library does not interpose its own
-schema representation. The execution function receives a `context.Context`
+schema representation. A constructor for tools with typed input (S2.4) derives that
+schema from a Go struct, with the same field tags as the SDK's own tool helper. Its
+function receives the decoded struct and returns either a string or content blocks.
+Otherwise, the execution function receives a `context.Context`
 (for cancellation and OTEL span propagation per S2.12) and the raw tool-call
 arguments as `json.RawMessage` — the tool author decodes into whatever Go
 type and validator they prefer, keeping the library schema-agnostic at

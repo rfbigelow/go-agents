@@ -47,3 +47,14 @@ collect and ship these traces.
 points. The consuming application controls the slog handler (and therefore
 log output format, destination, and filtering).
 **Owner:** Go project. Part of the standard library since Go 1.21.
+
+## E2.5: invopop/jsonschema
+
+**Type:** Library dependency
+**Description:** Generates JSON schemas from Go types
+(`github.com/invopop/jsonschema`, MIT license). The Anthropic Go SDK (E2.2) depends on
+it too.
+**Interaction:** The library uses it to derive input schemas for tools with typed input
+(S2.4). Tool authors write its struct tags, but its types are not part of the library's
+API.
+**Owner:** Invopop (open source).
